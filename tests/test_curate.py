@@ -186,6 +186,130 @@ def test_map_reduce_merges_all_proposals(make_fake_client):
     assert "tool_cluster2" in merge_user
 
 
+def _big_spec(n_clusters, ops_per, pad):
+    paths = {}
+    for c in range(n_clusters):
+        tag = f"cluster{c}"
+        for o in range(ops_per):
+            paths[f"/{tag}/op{o}"] = {
+                "get": {"operationId": f"{tag}_op{o}", "tags": [tag], "summary": pad}
+            }
+    return {"info": {"title": "Big", "version": "0"}, "paths": paths}
+
+
+def _candidate_with_detail(i):
+    return json.dumps(
+        {
+            "tools": [
+                {
+                    "name": f"cand_{i}",
+                    "intent": f"intent {i}",
+                    "description": "detailed candidate",
+                    "endpoints": [{"method": "GET", "path": f"/cluster{i}/op0"}],
+                    "params": {
+                        "q": {"type": "string", "required": True, "maps_to": "query"}
+                    },
+                    "response_filter": {"fields": ["items[].id", "items[].name"]},
+                    "errors": {"404": "not found"},
+                }
+            ]
+        }
+    )
+
+
+def test_map_reduce_full_fidelity_when_candidates_fit(make_fake_client):
+    from mcp_distill.digest import build_digest
+
+    # Op summaries are truncated to ~100 chars in the digest, so grow op COUNT
+    # (not summary length) to push the digest past the budget.
+    spec = _big_spec(n_clusters=8, ops_per=4, pad="s" * 200)
+    budget = 3000
+    digest = build_digest(spec)
+    assert not digest.fits(budget)  # forces map-reduce
+    n_chunks = len(digest.chunks(budget))
+    assert n_chunks > 1
+
+    proposals = [_candidate_with_detail(i) for i in range(n_chunks)]
+    merged = json.dumps(
+        {
+            "tools": [
+                {
+                    "name": "unified",
+                    "intent": "all",
+                    "description": "merged",
+                    "endpoints": [{"method": "GET", "path": "/cluster0/op0"}],
+                    "params": {
+                        "q": {"type": "string", "required": True, "maps_to": "query"}
+                    },
+                    "response_filter": {"fields": ["items[].id"]},
+                }
+            ]
+        }
+    )
+    client = make_fake_client(proposals + [merged])
+    plan = plan_spec(spec, client, char_budget=budget)
+
+    assert [t.name for t in plan.tools] == ["unified"]
+    merge_system = client.calls[-1]["system"]
+    merge_user = client.calls[-1]["user"]
+    # Full candidate detail reached the merge model — assert on candidate VALUES
+    # (not schema words, which always contain "maps_to"/"response_filter").
+    assert "cand_0" in merge_user
+    assert '"query"' in merge_user  # a candidate param's maps_to value
+    assert "items[].name" in merge_user  # a candidate response_filter field
+    assert "FULL" in merge_system
+
+
+def test_map_reduce_condensed_fallback_hides_detail(make_fake_client):
+    spec = _multicluster_spec(n_clusters=3, ops_per=2)
+
+    def propose(cluster):
+        return json.dumps(
+            {
+                "tools": [
+                    {
+                        "name": f"tool_{cluster}",
+                        "intent": "x",
+                        "description": "d",
+                        "endpoints": [{"method": "GET", "path": f"/{cluster}/op0"}],
+                        "params": {
+                            "secret_param": {
+                                "type": "string",
+                                "required": True,
+                                "maps_to": "sp",
+                            }
+                        },
+                    }
+                ]
+            }
+        )
+
+    merged = json.dumps(
+        {
+            "tools": [
+                {
+                    "name": "unified",
+                    "intent": "all",
+                    "description": "m",
+                    "endpoints": [{"method": "GET", "path": "/cluster0/op0"}],
+                }
+            ]
+        }
+    )
+    client = make_fake_client(
+        [propose("cluster0"), propose("cluster1"), propose("cluster2"), merged]
+    )
+    # Tiny budget: full candidate bodies do not fit -> condensed merge input.
+    plan = plan_spec(spec, client, char_budget=50)
+    assert [t.name for t in plan.tools] == ["unified"]
+
+    merge_system = client.calls[-1]["system"]
+    merge_user = client.calls[-1]["user"]
+    assert "tool_cluster0" in merge_user  # names still present
+    assert "secret_param" not in merge_user  # candidate params NOT leaked to the merge model
+    assert "CONDENSED" in merge_system
+
+
 def test_include_clusters_scopes_curation(make_fake_client):
     spec = load_spec(FIXTURE)
     only_store = {

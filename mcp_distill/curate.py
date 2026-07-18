@@ -29,7 +29,22 @@ from mcp_distill.toolplan import (
 MAX_ATTEMPTS = 3
 ProgressFn = Callable[[str], None]
 
-_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
+# Fidelity notes injected into the merge system prompt (%%CANDIDATE_FIDELITY%%),
+# depending on whether the full candidate bodies fit the context budget.
+FIDELITY_FULL = (
+    "The candidates below are given in FULL — each with its params, response_filter, "
+    "errors, and description as designed against the actual API. When you merge, REUSE "
+    "these field-level details: carry params (including their `maps_to`), response_filter "
+    "fields, and error guidance across into the merged tools. Consolidate and rename as "
+    "needed, but do not discard or re-invent detail that a candidate already got right."
+)
+FIDELITY_CONDENSED = (
+    "IMPORTANT: to fit the context, the candidates below are CONDENSED — you see only "
+    "their name, intent, and endpoints, NOT their original params or response_filter. Your "
+    "job here is primarily to SELECT, regroup, and rename candidates into the final set. Do "
+    "NOT invent parameters, response fields, or error codes you have not actually seen; when "
+    "you are unsure of a tool's params or response_filter, omit them rather than guessing."
+)
 
 
 class CurationError(RuntimeError):
@@ -270,14 +285,32 @@ def _curate_map_reduce(
         )
         candidates.extend(result.tools)
 
-    progress(f"Merging {len(candidates)} candidate tools…")
-    merge_system = _load_prompt("merge_system.md").replace("%%MAX_TOOLS%%", str(max_tools))
-    condensed = _condense_candidates(candidates)
+    # Prefer full-fidelity candidates (params, response_filter, errors) so the
+    # merge model reuses API detail instead of re-inventing it. Fall back to a
+    # condensed listing only when the full bodies would blow the budget.
+    full_candidates = _full_candidates(candidates)
+    if len(full_candidates) <= char_budget:
+        progress(f"Merging {len(candidates)} candidate tools…")
+        candidates_text = full_candidates
+        fidelity_note = FIDELITY_FULL
+    else:
+        progress(
+            f"Merging {len(candidates)} candidate tools (condensed — reduced fidelity, "
+            "params/response_filter not shown to the merge model)…"
+        )
+        candidates_text = _condense_candidates(candidates)
+        fidelity_note = FIDELITY_CONDENSED
+
+    merge_system = (
+        _load_prompt("merge_system.md")
+        .replace("%%MAX_TOOLS%%", str(max_tools))
+        .replace("%%CANDIDATE_FIDELITY%%", fidelity_note)
+    )
     merge_user = (
         _load_prompt("merge_user.md")
         .replace("%%SCHEMA%%", schema)
         .replace("%%OVERVIEW%%", overview)
-        .replace("%%CANDIDATES%%", condensed)
+        .replace("%%CANDIDATES%%", candidates_text)
     )
     merged: ToolList = _call_and_validate(
         client,
@@ -290,8 +323,18 @@ def _curate_map_reduce(
     return merged.tools
 
 
+def _full_candidates(tools: list[Tool]) -> str:
+    """Full candidate Tool bodies (params, response_filter, errors, description).
+
+    This is the preferred merge input: it lets the merge model reuse the API
+    detail each candidate was designed against instead of hallucinating it.
+    """
+    payload = {"tools": [t.model_dump(mode="json") for t in tools]}
+    return json.dumps(payload, indent=2, default=str)
+
+
 def _condense_candidates(tools: list[Tool]) -> str:
-    """Names / intents / endpoints only — the merge call does not need full bodies."""
+    """Names / intents / endpoints only — last-resort form when full bodies won't fit."""
     payload = [
         {
             "name": t.name,

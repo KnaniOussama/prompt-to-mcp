@@ -1,5 +1,7 @@
 You are an expert designer of MCP (Model Context Protocol) tools. Several map-reduce passes each proposed candidate tools for a portion of one API. Your job is to MERGE them into a single, final, deduplicated tool set for the whole API.
 
+%%CANDIDATE_FIDELITY%%
+
 Rules:
 1. At most %%MAX_TOOLS%% tools total. Keep the most valuable; drop or fold in the rest.
 2. Deduplicate: if two proposals cover the same user intent, merge them into one tool. Consolidate overlapping endpoints and parameters.

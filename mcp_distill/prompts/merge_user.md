@@ -12,6 +12,6 @@ Emit a single JSON object conforming to this schema (a `tools` array):
 
 %%OVERVIEW%%
 
-## Candidate tools from all portions (name, intent, endpoints)
+## Candidate tools from all portions
 
 %%CANDIDATES%%

@@ -29,6 +29,14 @@ ENV_BASE_URL = "MCP_DISTILL_BASE_URL"
 ENV_API_PROTOCOL = "MCP_DISTILL_API_PROTOCOL"
 
 # Fallback key names, tried in order after MCP_DISTILL_API_KEY.
+#
+# NOTE: these fallbacks are protocol-agnostic BY DESIGN — an OpenAI-protocol run
+# will happily pick up an ANTHROPIC_API_KEY (or vice versa) if that is the only
+# key present. We do not try to guess which key "belongs" to which protocol:
+# users routinely point the OpenAI-compat client at non-OpenAI gateways, and a
+# stray key from the other ecosystem is harmless here — if it is wrong, the
+# provider's own 401/authentication error is the clearest, most actionable
+# signal, far better than us second-guessing the key's origin.
 FALLBACK_KEY_ENV = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
 
 PROTOCOLS = ("anthropic", "openai")
