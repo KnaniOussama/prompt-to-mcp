@@ -27,6 +27,12 @@ ENV_API_KEY = "MCP_DISTILL_API_KEY"
 ENV_MODEL = "MCP_DISTILL_MODEL"
 ENV_BASE_URL = "MCP_DISTILL_BASE_URL"
 ENV_API_PROTOCOL = "MCP_DISTILL_API_PROTOCOL"
+ENV_MAX_OUTPUT_TOKENS = "MCP_DISTILL_MAX_OUTPUT_TOKENS"
+
+# Generous default: some OpenAI-compatible gateways (e.g. Gemini's) count a
+# model's hidden REASONING tokens against this same budget, so a small cap can
+# leave almost no room for the visible JSON. 32k keeps headroom for both.
+DEFAULT_MAX_OUTPUT_TOKENS = 32768
 
 # Fallback key names, tried in order after MCP_DISTILL_API_KEY.
 #
@@ -188,6 +194,28 @@ def resolve_config(
         base_url=resolved_base_url,
         provider=provider,
     )
+
+
+def resolve_max_output_tokens(
+    *,
+    flag: int | None = None,
+    env: Mapping[str, str] | None = None,
+    load_dotenv_file: bool = True,
+    dotenv_dir: str | Path | None = None,
+) -> int:
+    """--max-output-tokens flag > MCP_DISTILL_MAX_OUTPUT_TOKENS > default."""
+    if flag is not None:
+        return flag
+    merged = _load_layered_env(env, load_dotenv_file=load_dotenv_file, dotenv_dir=dotenv_dir)
+    raw = merged.get(ENV_MAX_OUTPUT_TOKENS)
+    if raw:
+        try:
+            return int(raw)
+        except ValueError as exc:
+            raise LLMConfigError(
+                f"{ENV_MAX_OUTPUT_TOKENS} must be an integer, got {raw!r}."
+            ) from exc
+    return DEFAULT_MAX_OUTPUT_TOKENS
 
 
 # --- concrete clients -------------------------------------------------------

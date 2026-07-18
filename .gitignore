@@ -28,6 +28,9 @@ specs/
 .env.*
 !.env.example
 
+# Raw LLM failure dumps (written to CWD by `plan` after exhausting retries)
+mcp-distill-*-last-response-*.txt
+
 # Editors / OS
 .vscode/
 .idea/

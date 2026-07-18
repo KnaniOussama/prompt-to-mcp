@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from mcp_distill.analyze import extract_security_schemes
 from mcp_distill.digest import DIGEST_CHAR_BUDGET, Digest, build_digest
-from mcp_distill.llm import LLMClient
+from mcp_distill.llm import DEFAULT_MAX_OUTPUT_TOKENS, LLMClient
 from mcp_distill.toolplan import (
     SpecSource,
     Tool,
@@ -114,6 +114,31 @@ def _tool_list_schema_json() -> str:
 # --- the retrying LLM call --------------------------------------------------
 
 
+def _looks_truncated(text: str) -> bool:
+    """Unbalanced brackets strongly suggest the response was cut off mid-JSON."""
+    return text.count("{") != text.count("}") or text.count("[") != text.count("]")
+
+
+def _extract_json(text: str) -> dict[str, Any]:
+    """Parse JSON, tolerating prose around it.
+
+    Tries the whole (fence-stripped) text first, then the substring from the
+    first '{' to the last '}' — which recovers a valid object embedded in a
+    prose preamble/postamble ("Here is the config: {...} hope this helps").
+    Raises json.JSONDecodeError if neither parses.
+    """
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        return json.loads(text[start : end + 1])
+    # Nothing brace-delimited to salvage; re-raise a decode error for the caller.
+    return json.loads(text)
+
+
 def _call_and_validate(
     client: LLMClient,
     *,
@@ -122,7 +147,7 @@ def _call_and_validate(
     validate: Callable[[dict[str, Any]], Any],
     dump_dir: Path,
     label: str,
-    max_tokens: int = 8192,
+    max_tokens: int,
 ) -> Any:
     """Call the LLM up to MAX_ATTEMPTS times, feeding validation errors back."""
     last_raw = ""
@@ -132,12 +157,20 @@ def _call_and_validate(
         last_raw = client.complete(system=system, user=message, max_tokens=max_tokens)
         text = _strip_fences(last_raw)
         try:
-            data = json.loads(text)
+            data = _extract_json(text)
         except json.JSONDecodeError as exc:
-            feedback = (
-                f"Your previous output failed validation: it was not valid JSON ({exc}). "
-                "Fix and re-emit the full JSON."
-            )
+            if _looks_truncated(text):
+                feedback = (
+                    "Your previous output appears to be TRUNCATED (its JSON brackets are "
+                    "unbalanced) — you likely ran out of output budget. Re-emit the FULL "
+                    "JSON, but make it more compact: shorten descriptions and drop any "
+                    "unnecessary whitespace so the whole object fits."
+                )
+            else:
+                feedback = (
+                    f"Your previous output failed validation: it was not valid JSON ({exc}). "
+                    "Fix and re-emit the full JSON."
+                )
             continue
         try:
             return validate(data)
@@ -188,6 +221,7 @@ def plan_spec(
     max_tools: int = 12,
     include_clusters: list[str] | None = None,
     char_budget: int = DIGEST_CHAR_BUDGET,
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     on_progress: ProgressFn | None = None,
     dump_dir: str | Path | None = None,
 ) -> ToolPlan:
@@ -210,10 +244,13 @@ def plan_spec(
 
     if digest.fits(char_budget):
         progress("Curating (single pass)…")
-        tools = _curate_single(client, overview, schema, digest, max_tools, spec, dumps)
+        tools = _curate_single(
+            client, overview, schema, digest, max_tools, spec, dumps, max_output_tokens
+        )
     else:
         tools = _curate_map_reduce(
-            client, overview, schema, digest, max_tools, spec, dumps, progress, char_budget
+            client, overview, schema, digest, max_tools, spec, dumps, progress,
+            char_budget, max_output_tokens,
         )
 
     plan = ToolPlan(api=slug, version=1, source=source, tools=tools)
@@ -232,6 +269,7 @@ def _curate_single(
     max_tools: int,
     spec: dict[str, Any],
     dumps: Path,
+    max_output_tokens: int,
 ) -> list[Tool]:
     system = _load_prompt("curate_system.md").replace("%%MAX_TOOLS%%", str(max_tools))
     user = (
@@ -247,6 +285,7 @@ def _curate_single(
         validate=_make_toollist_validator(spec),
         dump_dir=dumps,
         label="curate",
+        max_tokens=max_output_tokens,
     )
     return result.tools
 
@@ -261,6 +300,7 @@ def _curate_map_reduce(
     dumps: Path,
     progress: ProgressFn,
     char_budget: int,
+    max_output_tokens: int,
 ) -> list[Tool]:
     chunks = digest.chunks(char_budget)
     propose_system = _load_prompt("propose_system.md")
@@ -282,6 +322,7 @@ def _curate_map_reduce(
             validate=_make_toollist_validator(spec),
             dump_dir=dumps,
             label=f"propose-chunk{i}",
+            max_tokens=max_output_tokens,
         )
         candidates.extend(result.tools)
 
@@ -319,6 +360,7 @@ def _curate_map_reduce(
         validate=_make_toollist_validator(spec),
         dump_dir=dumps,
         label="merge",
+        max_tokens=max_output_tokens,
     )
     return merged.tools
 

@@ -34,6 +34,35 @@ def test_plan_end_to_end(tmp_path, monkeypatch, make_fake_client):
     assert "build" in result.output
 
 
+def test_plan_max_output_tokens_flag_reaches_call(tmp_path, monkeypatch, make_fake_client):
+    out = tmp_path / "toolplan.yaml"
+    fake = make_fake_client([json.dumps(VALID_TOOLS)])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(cli_mod, "build_client", lambda config: fake)
+
+    result = runner.invoke(
+        app,
+        ["plan", FIXTURE, "-o", str(out), "--provider", "anthropic",
+         "--max-output-tokens", "4096"],
+    )
+    assert result.exit_code == 0, result.output
+    assert fake.calls[0]["max_tokens"] == 4096
+
+
+def test_plan_max_output_tokens_from_env(tmp_path, monkeypatch, make_fake_client):
+    out = tmp_path / "toolplan.yaml"
+    fake = make_fake_client([json.dumps(VALID_TOOLS)])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("MCP_DISTILL_MAX_OUTPUT_TOKENS", "5000")
+    monkeypatch.setattr(cli_mod, "build_client", lambda config: fake)
+
+    result = runner.invoke(
+        app, ["plan", FIXTURE, "-o", str(out), "--provider", "anthropic"]
+    )
+    assert result.exit_code == 0, result.output
+    assert fake.calls[0]["max_tokens"] == 5000
+
+
 def test_plan_missing_key_errors(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("MCP_DISTILL_API_KEY", raising=False)

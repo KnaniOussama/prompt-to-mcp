@@ -4,6 +4,7 @@ import pytest
 
 from mcp_distill.curate import CurationError, plan_spec
 from mcp_distill.ingest import load_spec
+from mcp_distill.llm import DEFAULT_MAX_OUTPUT_TOKENS
 
 FIXTURE = "tests/fixtures/petstore.yaml"
 
@@ -66,6 +67,42 @@ def test_plan_spec_single_pass(make_fake_client):
     # The user message carried the schema and digest.
     assert "GET /pets" in client.calls[0]["user"]
     assert "JSON Schema" in client.calls[0]["user"]
+
+
+def test_default_output_budget_reaches_call(make_fake_client):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client([_valid_json()])
+    plan_spec(spec, client)
+    assert client.calls[0]["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS == 32768
+
+
+def test_explicit_output_budget_reaches_call(make_fake_client):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client([_valid_json()])
+    plan_spec(spec, client, max_output_tokens=1234)
+    assert client.calls[0]["max_tokens"] == 1234
+
+
+def test_prose_wrapped_json_parses(make_fake_client):
+    spec = load_spec(FIXTURE)
+    wrapped = "Here is the config: " + _valid_json() + "\nHope this helps!"
+    client = make_fake_client([wrapped])
+    plan = plan_spec(spec, client)
+    assert len(plan.tools) == 3
+    assert len(client.calls) == 1  # parsed on the first attempt, no retry
+
+
+def test_truncated_json_feedback_hint(make_fake_client):
+    spec = load_spec(FIXTURE)
+    # Unbalanced braces -> looks truncated (cut off mid-object).
+    truncated = '{"tools": [{"name": "find_pets", "intent": "x", "description": "a very long'
+    client = make_fake_client([truncated, _valid_json()])
+    plan = plan_spec(spec, client)
+    assert len(plan.tools) == 3
+    assert len(client.calls) == 2
+    feedback = client.calls[1]["user"]
+    assert "TRUNCATED" in feedback
+    assert "compact" in feedback
 
 
 def test_retry_on_invalid_json_then_success(make_fake_client, tmp_path):

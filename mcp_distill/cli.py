@@ -19,6 +19,7 @@ from mcp_distill.llm import (
     LLMConfigError,
     build_client,
     resolve_config,
+    resolve_max_output_tokens,
 )
 from mcp_distill.toolplan import ToolPlan, ToolPlanError, save_toolplan
 
@@ -169,6 +170,15 @@ def plan(
         None, "--api-protocol", help="Wire protocol when using a custom base URL: anthropic|openai."
     ),
     max_tools: int = typer.Option(12, "--max-tools", help="Upper bound on curated tools."),
+    max_output_tokens: int | None = typer.Option(
+        None,
+        "--max-output-tokens",
+        help=(
+            "Max output tokens per LLM call (default 32768; or "
+            "MCP_DISTILL_MAX_OUTPUT_TOKENS). Reasoning models count their hidden "
+            "thinking tokens against this budget, so keep it generous."
+        ),
+    ),
     include_clusters: str | None = typer.Option(
         None,
         "--include-clusters",
@@ -180,6 +190,7 @@ def plan(
         config = resolve_config(
             provider=provider, model=model, base_url=base_url, api_protocol=api_protocol
         )
+        out_tokens = resolve_max_output_tokens(flag=max_output_tokens)
     except LLMConfigError as exc:
         console.print(f"[bold red]Config error:[/bold red] {exc}")
         raise typer.Exit(code=1) from exc
@@ -209,6 +220,7 @@ def plan(
                 source_url=source_url,
                 max_tools=max_tools,
                 include_clusters=clusters,
+                max_output_tokens=out_tokens,
                 on_progress=lambda msg: status.update(msg),
             )
     except ValueError as exc:  # e.g. unknown --include-clusters

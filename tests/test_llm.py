@@ -1,12 +1,15 @@
 import pytest
 
 from mcp_distill.llm import (
+    DEFAULT_MAX_OUTPUT_TOKENS,
     ENV_API_KEY,
     ENV_API_PROTOCOL,
     ENV_BASE_URL,
+    ENV_MAX_OUTPUT_TOKENS,
     ENV_MODEL,
     LLMConfigError,
     resolve_config,
+    resolve_max_output_tokens,
 )
 
 
@@ -145,6 +148,38 @@ def test_dotenv_pickup(tmp_path, monkeypatch):
     cfg = resolve_config(provider="anthropic", env={}, load_dotenv_file=True)
     assert cfg.api_key == "from-dotenv"
     assert cfg.model == "dotenv-model"
+
+
+# --- max output tokens resolution ------------------------------------------
+
+
+def test_max_output_tokens_flag_beats_env():
+    assert (
+        resolve_max_output_tokens(
+            flag=5, env={ENV_MAX_OUTPUT_TOKENS: "7"}, load_dotenv_file=False
+        )
+        == 5
+    )
+
+
+def test_max_output_tokens_env_beats_default():
+    assert (
+        resolve_max_output_tokens(env={ENV_MAX_OUTPUT_TOKENS: "7000"}, load_dotenv_file=False)
+        == 7000
+    )
+
+
+def test_max_output_tokens_default():
+    assert (
+        resolve_max_output_tokens(env={}, load_dotenv_file=False)
+        == DEFAULT_MAX_OUTPUT_TOKENS
+        == 32768
+    )
+
+
+def test_max_output_tokens_invalid_errors():
+    with pytest.raises(LLMConfigError, match="integer"):
+        resolve_max_output_tokens(env={ENV_MAX_OUTPUT_TOKENS: "lots"}, load_dotenv_file=False)
 
 
 def test_env_overrides_dotenv(tmp_path):
