@@ -14,10 +14,11 @@ system+user -> text call, which is all curation needs.
 
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Protocol, runtime_checkable
+from typing import Any, Mapping, Protocol, runtime_checkable
 
 from dotenv import dotenv_values
 
@@ -60,6 +61,239 @@ class LLMClient(Protocol):
     """The single method the curation pipeline depends on."""
 
     def complete(self, *, system: str, user: str, max_tokens: int = 8192) -> str: ...
+
+
+# --- chat-with-tools interface (M3 eval agent loop) -------------------------
+#
+# `complete()` above is a one-shot system+user -> text call, all curation needs.
+# The eval harness needs an *agent loop*: the model can ask to invoke tools, we
+# execute them, feed results back, and repeat. These provider-neutral dataclasses
+# are the wire format for that loop; each concrete client converts them to/from
+# its SDK's native shape in `chat()`.
+
+
+@dataclass
+class ToolCallRequest:
+    """One tool invocation the model asked for.
+
+    ``extra`` is opaque provider-specific passthrough that MUST be echoed back
+    on the next turn for the conversation to remain valid. Gemini 3 models, for
+    example, attach a ``thought_signature`` to each function call (via the
+    OpenAI-compat ``tool_calls[].extra_content`` field) and reject the follow-up
+    request if it is not returned verbatim. Other providers leave this None.
+    """
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+    extra: dict[str, Any] | None = None
+
+
+@dataclass
+class ChatTurn:
+    """A single provider-neutral message in an agent conversation.
+
+    - role "user":      a user message (`content`).
+    - role "assistant": the model's reply — `content` (may be None) and/or
+      `tool_calls` it wants executed.
+    - role "tool":      the result of ONE tool call; `content` is the result
+      text and `tool_call_id` links it back to the request.
+    """
+
+    role: str  # "user" | "assistant" | "tool"
+    content: str | None
+    tool_calls: list[ToolCallRequest] | None = None
+    tool_call_id: str | None = None
+
+
+@dataclass
+class ChatResponse:
+    """One model turn, normalized across providers."""
+
+    text: str | None
+    tool_calls: list[ToolCallRequest] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    stop_reason: str = ""
+
+
+@runtime_checkable
+class ChatClient(Protocol):
+    """A client that supports the tool-use agent loop (superset of LLMClient)."""
+
+    def complete(self, *, system: str, user: str, max_tokens: int = 8192) -> str: ...
+
+    def chat(
+        self,
+        *,
+        system: str,
+        turns: list[ChatTurn],
+        tools: list[dict[str, Any]],
+        max_tokens: int = 4096,
+    ) -> ChatResponse: ...
+
+
+# --- protocol conversion (pure functions, unit-testable without any SDK) -----
+
+
+def _default_schema() -> dict[str, Any]:
+    return {"type": "object", "properties": {}}
+
+
+def tools_to_anthropic(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Neutral tool dicts -> Anthropic `tools` blocks."""
+    return [
+        {
+            "name": t["name"],
+            "description": t.get("description") or "",
+            "input_schema": t.get("input_schema") or _default_schema(),
+        }
+        for t in tools
+    ]
+
+
+def tools_to_openai(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Neutral tool dicts -> OpenAI `tools` (function) blocks."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t.get("description") or "",
+                "parameters": t.get("input_schema") or _default_schema(),
+            },
+        }
+        for t in tools
+    ]
+
+
+def turns_to_anthropic(turns: list[ChatTurn]) -> list[dict[str, Any]]:
+    """Neutral turns -> Anthropic `messages`.
+
+    Tool results become `tool_result` blocks inside a user message; consecutive
+    tool results are coalesced into a single user message (Anthropic groups all
+    results for one assistant turn together).
+    """
+    messages: list[dict[str, Any]] = []
+    for turn in turns:
+        if turn.role == "user":
+            messages.append({"role": "user", "content": turn.content or ""})
+        elif turn.role == "assistant":
+            content: list[dict[str, Any]] = []
+            if turn.content:
+                content.append({"type": "text", "text": turn.content})
+            for tc in turn.tool_calls or []:
+                content.append(
+                    {"type": "tool_use", "id": tc.id, "name": tc.name, "input": tc.arguments}
+                )
+            messages.append({"role": "assistant", "content": content or (turn.content or "")})
+        elif turn.role == "tool":
+            block = {
+                "type": "tool_result",
+                "tool_use_id": turn.tool_call_id,
+                "content": turn.content or "",
+            }
+            if messages and messages[-1]["role"] == "user" and isinstance(
+                messages[-1]["content"], list
+            ):
+                messages[-1]["content"].append(block)
+            else:
+                messages.append({"role": "user", "content": [block]})
+        else:  # pragma: no cover - defensive
+            raise ValueError(f"unknown ChatTurn role: {turn.role!r}")
+    return messages
+
+
+def turns_to_openai(turns: list[ChatTurn]) -> list[dict[str, Any]]:
+    """Neutral turns -> OpenAI chat `messages` (system is prepended by chat())."""
+    messages: list[dict[str, Any]] = []
+    for turn in turns:
+        if turn.role == "user":
+            messages.append({"role": "user", "content": turn.content or ""})
+        elif turn.role == "assistant":
+            msg: dict[str, Any] = {"role": "assistant", "content": turn.content}
+            if turn.tool_calls:
+                tool_calls_payload: list[dict[str, Any]] = []
+                for tc in turn.tool_calls:
+                    call: dict[str, Any] = {
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)},
+                    }
+                    # Echo back provider passthrough (e.g. Gemini thought_signature).
+                    if tc.extra:
+                        call["extra_content"] = tc.extra
+                    tool_calls_payload.append(call)
+                msg["tool_calls"] = tool_calls_payload
+            messages.append(msg)
+        elif turn.role == "tool":
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": turn.tool_call_id,
+                    "content": turn.content or "",
+                }
+            )
+        else:  # pragma: no cover - defensive
+            raise ValueError(f"unknown ChatTurn role: {turn.role!r}")
+    return messages
+
+
+def parse_anthropic_response(resp: Any) -> ChatResponse:
+    """Anthropic Message -> ChatResponse (usage 0 if absent)."""
+    text_parts: list[str] = []
+    tool_calls: list[ToolCallRequest] = []
+    for block in getattr(resp, "content", []) or []:
+        btype = getattr(block, "type", None)
+        if btype == "text":
+            text_parts.append(block.text)
+        elif btype == "tool_use":
+            tool_calls.append(
+                ToolCallRequest(
+                    id=block.id, name=block.name, arguments=dict(block.input or {})
+                )
+            )
+    usage = getattr(resp, "usage", None)
+    return ChatResponse(
+        text="".join(text_parts) or None,
+        tool_calls=tool_calls,
+        input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
+        output_tokens=int(getattr(usage, "output_tokens", 0) or 0),
+        stop_reason=getattr(resp, "stop_reason", "") or "",
+    )
+
+
+def parse_openai_response(resp: Any) -> ChatResponse:
+    """OpenAI ChatCompletion -> ChatResponse (usage 0 if the server omits it)."""
+    choice = resp.choices[0]
+    msg = choice.message
+    tool_calls: list[ToolCallRequest] = []
+    for tc in getattr(msg, "tool_calls", None) or []:
+        fn = tc.function
+        raw = getattr(fn, "arguments", None)
+        try:
+            args = json.loads(raw) if raw else {}
+        except (ValueError, TypeError):
+            args = {}
+        # Capture provider passthrough (Gemini exposes thought_signature here).
+        extra = getattr(tc, "extra_content", None)
+        if extra is None:
+            model_extra = getattr(tc, "model_extra", None)
+            if model_extra:
+                extra = model_extra.get("extra_content")
+        if extra is not None and not isinstance(extra, dict):
+            extra = extra.model_dump() if hasattr(extra, "model_dump") else dict(extra)
+        tool_calls.append(
+            ToolCallRequest(id=tc.id, name=fn.name, arguments=args, extra=extra)
+        )
+    usage = getattr(resp, "usage", None)
+    return ChatResponse(
+        text=(getattr(msg, "content", None) or None),
+        tool_calls=tool_calls,
+        input_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
+        output_tokens=int(getattr(usage, "completion_tokens", 0) or 0),
+        stop_reason=getattr(choice, "finish_reason", "") or "",
+    )
 
 
 # --- provider presets -------------------------------------------------------
@@ -243,6 +477,25 @@ class AnthropicClient:
         parts = [block.text for block in resp.content if getattr(block, "type", None) == "text"]
         return "".join(parts)
 
+    def chat(
+        self,
+        *,
+        system: str,
+        turns: list[ChatTurn],
+        tools: list[dict[str, Any]],
+        max_tokens: int = 4096,
+    ) -> ChatResponse:
+        kwargs: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": max_tokens,
+            "system": system,
+            "messages": turns_to_anthropic(turns),
+        }
+        if tools:
+            kwargs["tools"] = tools_to_anthropic(tools)
+        resp = self._client.messages.create(**kwargs)
+        return parse_anthropic_response(resp)
+
 
 class OpenAICompatClient:
     """Official `openai` SDK with a base_url — OpenAI, OpenRouter, Ollama, vLLM, Groq..."""
@@ -266,6 +519,26 @@ class OpenAICompatClient:
             ],
         )
         return resp.choices[0].message.content or ""
+
+    def chat(
+        self,
+        *,
+        system: str,
+        turns: list[ChatTurn],
+        tools: list[dict[str, Any]],
+        max_tokens: int = 4096,
+    ) -> ChatResponse:
+        messages = [{"role": "system", "content": system}] + turns_to_openai(turns)
+        kwargs: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": max_tokens,
+            "messages": messages,
+        }
+        if tools:
+            kwargs["tools"] = tools_to_openai(tools)
+            kwargs["tool_choice"] = "auto"
+        resp = self._client.chat.completions.create(**kwargs)
+        return parse_openai_response(resp)
 
 
 def build_client(config: LLMConfig) -> LLMClient:
