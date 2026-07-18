@@ -1,0 +1,303 @@
+"""Curation pipeline: spec digest -> LLM curation -> validated ToolPlan.
+
+Provider-agnostic: `plan_spec` takes an LLMClient by dependency injection so
+tests can pass a scripted fake and the CLI wires the real one.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from importlib import resources
+from pathlib import Path
+from typing import Any, Callable
+
+from pydantic import ValidationError
+
+from mcp_distill.analyze import extract_security_schemes
+from mcp_distill.digest import DIGEST_CHAR_BUDGET, Digest, build_digest
+from mcp_distill.llm import LLMClient
+from mcp_distill.toolplan import (
+    SpecSource,
+    Tool,
+    ToolList,
+    ToolPlan,
+    validate_against_spec,
+)
+
+MAX_ATTEMPTS = 3
+ProgressFn = Callable[[str], None]
+
+_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
+
+
+class CurationError(RuntimeError):
+    """Raised when the LLM never produced a valid plan. Carries the dump path."""
+
+    def __init__(self, message: str, dump_path: Path | None = None):
+        self.dump_path = dump_path
+        super().__init__(message)
+
+
+# --- prompt loading ---------------------------------------------------------
+
+
+def _load_prompt(name: str) -> str:
+    return (
+        resources.files("mcp_distill").joinpath("prompts", name).read_text(encoding="utf-8")
+    )
+
+
+def _strip_fences(text: str) -> str:
+    """Defensively strip a leading/trailing markdown code fence."""
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        # Drop the first fence line and a trailing fence.
+        lines = stripped.splitlines()
+        if lines and lines[0].lstrip().startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        stripped = "\n".join(lines).strip()
+    return stripped
+
+
+# --- overview + slug --------------------------------------------------------
+
+
+def slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-_")
+    return slug or "api"
+
+
+def _api_overview(spec: dict[str, Any]) -> str:
+    info = spec.get("info") or {}
+    servers = [s.get("url", "") for s in (spec.get("servers") or []) if isinstance(s, dict)]
+    schemes = extract_security_schemes(spec)
+    lines = [
+        f"Title: {info.get('title', '(untitled)')}",
+        f"Version: {info.get('version', '(unknown)')}",
+        f"Servers: {', '.join(servers) or '(none declared)'}",
+    ]
+    if schemes:
+        lines.append(
+            "Auth: " + ", ".join(f"{s.name} ({s.type or 'unknown'})" for s in schemes)
+        )
+    else:
+        lines.append("Auth: (none declared)")
+    desc = info.get("description")
+    if desc:
+        lines.append(f"Description: {desc[:400]}")
+    return "\n".join(lines)
+
+
+def _tool_list_schema_json() -> str:
+    return json.dumps(ToolList.model_json_schema(), indent=2)
+
+
+# --- the retrying LLM call --------------------------------------------------
+
+
+def _call_and_validate(
+    client: LLMClient,
+    *,
+    system: str,
+    user: str,
+    validate: Callable[[dict[str, Any]], Any],
+    dump_dir: Path,
+    label: str,
+    max_tokens: int = 8192,
+) -> Any:
+    """Call the LLM up to MAX_ATTEMPTS times, feeding validation errors back."""
+    last_raw = ""
+    feedback = ""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        message = user if not feedback else f"{user}\n\n{feedback}"
+        last_raw = client.complete(system=system, user=message, max_tokens=max_tokens)
+        text = _strip_fences(last_raw)
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            feedback = (
+                f"Your previous output failed validation: it was not valid JSON ({exc}). "
+                "Fix and re-emit the full JSON."
+            )
+            continue
+        try:
+            return validate(data)
+        except (ValidationError, ValueError) as exc:
+            feedback = (
+                f"Your previous output failed validation: {exc}. "
+                "Fix and re-emit the full JSON."
+            )
+            continue
+
+    dump_dir.mkdir(parents=True, exist_ok=True)
+    dump_path = dump_dir / f"mcp-distill-{label}-last-response-{int(time.time())}.txt"
+    dump_path.write_text(last_raw, encoding="utf-8")
+    raise CurationError(
+        f"Curation step '{label}' failed after {MAX_ATTEMPTS} attempts. "
+        f"Last raw response saved to {dump_path}.",
+        dump_path=dump_path,
+    )
+
+
+def _make_toollist_validator(
+    spec: dict[str, Any] | None,
+) -> Callable[[dict[str, Any]], ToolList]:
+    """Validate JSON -> ToolList; if a spec is given, also enforce endpoints exist."""
+
+    def _validate(data: dict[str, Any]) -> ToolList:
+        tool_list = ToolList.model_validate(data)
+        if spec is not None:
+            # Reuse the plan-level cross check by wrapping in a throwaway plan.
+            plan = ToolPlan(api="tmp", tools=tool_list.tools)
+            violations = validate_against_spec(plan, spec)
+            if violations:
+                raise ValueError("; ".join(violations))
+        return tool_list
+
+    return _validate
+
+
+# --- the public entry point -------------------------------------------------
+
+
+def plan_spec(
+    spec: dict[str, Any],
+    client: LLMClient,
+    *,
+    api_slug: str | None = None,
+    source_url: str | None = None,
+    max_tools: int = 12,
+    include_clusters: list[str] | None = None,
+    char_budget: int = DIGEST_CHAR_BUDGET,
+    on_progress: ProgressFn | None = None,
+    dump_dir: str | Path | None = None,
+) -> ToolPlan:
+    """Curate `spec` into a validated ToolPlan using `client`."""
+    progress = on_progress or (lambda _msg: None)
+    dumps = Path(dump_dir) if dump_dir else Path.cwd()
+
+    info = spec.get("info") or {}
+    title = info.get("title", "(untitled)")
+    slug = api_slug or slugify(title)
+    source = SpecSource(
+        title=title, version=str(info.get("version", "(unknown)")), url=source_url
+    )
+    overview = _api_overview(spec)
+    schema = _tool_list_schema_json()
+
+    digest = build_digest(spec)
+    if include_clusters:
+        digest = digest.select(include_clusters)
+
+    if digest.fits(char_budget):
+        progress("Curating (single pass)…")
+        tools = _curate_single(client, overview, schema, digest, max_tools, spec, dumps)
+    else:
+        tools = _curate_map_reduce(
+            client, overview, schema, digest, max_tools, spec, dumps, progress, char_budget
+        )
+
+    plan = ToolPlan(api=slug, version=1, source=source, tools=tools)
+    # Final belt-and-braces cross-check (the validator already enforced it).
+    from mcp_distill.toolplan import assert_valid_against_spec
+
+    assert_valid_against_spec(plan, spec)
+    return plan
+
+
+def _curate_single(
+    client: LLMClient,
+    overview: str,
+    schema: str,
+    digest: Digest,
+    max_tools: int,
+    spec: dict[str, Any],
+    dumps: Path,
+) -> list[Tool]:
+    system = _load_prompt("curate_system.md").replace("%%MAX_TOOLS%%", str(max_tools))
+    user = (
+        _load_prompt("curate_user.md")
+        .replace("%%SCHEMA%%", schema)
+        .replace("%%OVERVIEW%%", overview)
+        .replace("%%DIGEST%%", digest.render())
+    )
+    result: ToolList = _call_and_validate(
+        client,
+        system=system,
+        user=user,
+        validate=_make_toollist_validator(spec),
+        dump_dir=dumps,
+        label="curate",
+    )
+    return result.tools
+
+
+def _curate_map_reduce(
+    client: LLMClient,
+    overview: str,
+    schema: str,
+    digest: Digest,
+    max_tools: int,
+    spec: dict[str, Any],
+    dumps: Path,
+    progress: ProgressFn,
+    char_budget: int,
+) -> list[Tool]:
+    chunks = digest.chunks(char_budget)
+    propose_system = _load_prompt("propose_system.md")
+    propose_user_tmpl = _load_prompt("propose_user.md")
+
+    candidates: list[Tool] = []
+    for i, chunk in enumerate(chunks, start=1):
+        progress(f"Curating (chunk {i}/{len(chunks)})…")
+        user = (
+            propose_user_tmpl.replace("%%SCHEMA%%", schema)
+            .replace("%%OVERVIEW%%", overview)
+            .replace("%%DIGEST%%", chunk.render())
+        )
+        # Per-chunk: validate schema, and enforce endpoints exist in the SPEC.
+        result: ToolList = _call_and_validate(
+            client,
+            system=propose_system,
+            user=user,
+            validate=_make_toollist_validator(spec),
+            dump_dir=dumps,
+            label=f"propose-chunk{i}",
+        )
+        candidates.extend(result.tools)
+
+    progress(f"Merging {len(candidates)} candidate tools…")
+    merge_system = _load_prompt("merge_system.md").replace("%%MAX_TOOLS%%", str(max_tools))
+    condensed = _condense_candidates(candidates)
+    merge_user = (
+        _load_prompt("merge_user.md")
+        .replace("%%SCHEMA%%", schema)
+        .replace("%%OVERVIEW%%", overview)
+        .replace("%%CANDIDATES%%", condensed)
+    )
+    merged: ToolList = _call_and_validate(
+        client,
+        system=merge_system,
+        user=merge_user,
+        validate=_make_toollist_validator(spec),
+        dump_dir=dumps,
+        label="merge",
+    )
+    return merged.tools
+
+
+def _condense_candidates(tools: list[Tool]) -> str:
+    """Names / intents / endpoints only — the merge call does not need full bodies."""
+    payload = [
+        {
+            "name": t.name,
+            "intent": t.intent,
+            "endpoints": [f"{ep.method} {ep.path}" for ep in t.endpoints],
+        }
+        for t in tools
+    ]
+    return json.dumps(payload, indent=2)

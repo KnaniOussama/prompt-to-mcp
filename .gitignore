@@ -23,6 +23,11 @@ htmlcov/
 # Project-specific
 specs/
 
+# Secrets / local config
+.env
+.env.*
+!.env.example
+
 # Editors / OS
 .vscode/
 .idea/

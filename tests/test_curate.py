@@ -1,0 +1,213 @@
+import json
+
+import pytest
+
+from mcp_distill.curate import CurationError, plan_spec
+from mcp_distill.ingest import load_spec
+
+FIXTURE = "tests/fixtures/petstore.yaml"
+
+
+# A valid curated tool set for petstore (all endpoints exist in the spec).
+VALID_TOOLS = {
+    "tools": [
+        {
+            "name": "find_pets",
+            "intent": "List or look up pets",
+            "description": "List pets or fetch one by id. Returns id and name.",
+            "endpoints": [
+                {"method": "GET", "path": "/pets"},
+                {"method": "GET", "path": "/pets/{petId}"},
+            ],
+            "params": {
+                "tag": {"type": "string", "required": False, "maps_to": "tag"},
+                "limit": {"type": "integer", "default": 20, "maps_to": "limit"},
+            },
+            "response_filter": {"fields": ["items[].id", "items[].name"]},
+            "errors": {"404": "Pet not found — tell the user."},
+            "read_only": True,
+        },
+        {
+            "name": "create_pet",
+            "intent": "Add a new pet",
+            "description": "Creates a pet. Mutates store state.",
+            "endpoints": [{"method": "POST", "path": "/pets"}],
+            "params": {"name": {"type": "string", "required": True}},
+            "read_only": False,
+        },
+        {
+            "name": "store_status",
+            "intent": "Inventory and a pet's orders",
+            "description": "Returns inventory counts and orders for a pet.",
+            "endpoints": [
+                {"method": "GET", "path": "/store/inventory"},
+                {"method": "GET", "path": "/pets/{petId}/orders"},
+            ],
+            "read_only": True,
+        },
+    ]
+}
+
+
+def _valid_json():
+    return json.dumps(VALID_TOOLS)
+
+
+def test_plan_spec_single_pass(make_fake_client):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client([_valid_json()])
+    plan = plan_spec(spec, client, source_url="http://x/petstore.yaml")
+
+    assert plan.api == "petstore"
+    assert plan.source.title == "Petstore"
+    assert plan.source.url == "http://x/petstore.yaml"
+    assert [t.name for t in plan.tools] == ["find_pets", "create_pet", "store_status"]
+    assert len(client.calls) == 1
+    # The user message carried the schema and digest.
+    assert "GET /pets" in client.calls[0]["user"]
+    assert "JSON Schema" in client.calls[0]["user"]
+
+
+def test_retry_on_invalid_json_then_success(make_fake_client, tmp_path):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client(["this is not json at all", _valid_json()])
+    plan = plan_spec(spec, client, dump_dir=tmp_path)
+    assert len(plan.tools) == 3
+    assert len(client.calls) == 2
+    # The second call fed the validation error back.
+    assert "failed validation" in client.calls[1]["user"]
+
+
+def test_retry_on_bad_endpoint_then_success(make_fake_client):
+    spec = load_spec(FIXTURE)
+    bad = {
+        "tools": [
+            {
+                "name": "broken",
+                "intent": "x",
+                "description": "x",
+                "endpoints": [{"method": "GET", "path": "/does-not-exist"}],
+            }
+        ]
+    }
+    client = make_fake_client([json.dumps(bad), _valid_json()])
+    plan = plan_spec(spec, client)
+    assert len(plan.tools) == 3
+    assert "does-not-exist" in client.calls[1]["user"]  # violation fed back
+
+
+def test_strips_markdown_fences(make_fake_client):
+    spec = load_spec(FIXTURE)
+    fenced = "```json\n" + _valid_json() + "\n```"
+    client = make_fake_client([fenced])
+    plan = plan_spec(spec, client)
+    assert len(plan.tools) == 3
+
+
+def test_all_attempts_fail_dumps_and_raises(make_fake_client, tmp_path):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client(["nope", "still nope", "nope again"])
+    with pytest.raises(CurationError) as exc:
+        plan_spec(spec, client, dump_dir=tmp_path)
+    assert exc.value.dump_path is not None
+    assert exc.value.dump_path.exists()
+    assert exc.value.dump_path.read_text(encoding="utf-8") == "nope again"
+
+
+# --- map-reduce path (synthetic spec over a tiny budget) --------------------
+
+
+def _multicluster_spec(n_clusters=3, ops_per=2):
+    paths = {}
+    for c in range(n_clusters):
+        tag = f"cluster{c}"
+        for o in range(ops_per):
+            paths[f"/{tag}/op{o}"] = {
+                "get": {
+                    "operationId": f"{tag}_op{o}",
+                    "tags": [tag],
+                    "summary": "Summary text here to add bytes.",
+                }
+            }
+    return {"info": {"title": "Multi", "version": "0"}, "paths": paths}
+
+
+def test_map_reduce_merges_all_proposals(make_fake_client):
+    spec = _multicluster_spec(n_clusters=3, ops_per=2)
+
+    # One proposal per chunk, each proposing a tool over its own endpoints.
+    def propose(cluster):
+        return json.dumps(
+            {
+                "tools": [
+                    {
+                        "name": f"tool_{cluster}",
+                        "intent": f"work with {cluster}",
+                        "description": "does things",
+                        "endpoints": [
+                            {"method": "GET", "path": f"/{cluster}/op0"},
+                            {"method": "GET", "path": f"/{cluster}/op1"},
+                        ],
+                    }
+                ]
+            }
+        )
+
+    merged = json.dumps(
+        {
+            "tools": [
+                {
+                    "name": "unified",
+                    "intent": "everything",
+                    "description": "merged tool",
+                    "endpoints": [
+                        {"method": "GET", "path": "/cluster0/op0"},
+                        {"method": "GET", "path": "/cluster1/op0"},
+                        {"method": "GET", "path": "/cluster2/op0"},
+                    ],
+                }
+            ]
+        }
+    )
+
+    responses = [propose("cluster0"), propose("cluster1"), propose("cluster2"), merged]
+    client = make_fake_client(responses)
+
+    # Tiny budget forces one cluster per chunk -> 3 propose calls + 1 merge.
+    plan = plan_spec(spec, client, char_budget=50)
+
+    assert len(client.calls) == 4  # 3 propose + 1 merge
+    assert [t.name for t in plan.tools] == ["unified"]
+
+    # The merge call must have received ALL candidate tool names.
+    merge_user = client.calls[-1]["user"]
+    assert "tool_cluster0" in merge_user
+    assert "tool_cluster1" in merge_user
+    assert "tool_cluster2" in merge_user
+
+
+def test_include_clusters_scopes_curation(make_fake_client):
+    spec = load_spec(FIXTURE)
+    only_store = {
+        "tools": [
+            {
+                "name": "store_status",
+                "intent": "inventory",
+                "description": "returns inventory",
+                "endpoints": [{"method": "GET", "path": "/store/inventory"}],
+            }
+        ]
+    }
+    client = make_fake_client([json.dumps(only_store)])
+    plan = plan_spec(spec, client, include_clusters=["store"])
+    assert [t.name for t in plan.tools] == ["store_status"]
+    # Digest handed to the LLM only contained the store cluster.
+    assert "## store" in client.calls[0]["user"]
+    assert "## pets" not in client.calls[0]["user"]
+
+
+def test_unknown_include_cluster_raises(make_fake_client):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client([_valid_json()])
+    with pytest.raises(ValueError, match="unknown cluster"):
+        plan_spec(spec, client, include_clusters=["nope"])

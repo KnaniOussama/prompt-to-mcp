@@ -13,6 +13,9 @@ dependencies = [
     "pyyaml",
     "httpx",
     "jsonref",
+    "openai>=2.46.0",
+    "anthropic>=0.117.0",
+    "python-dotenv>=1.2.2",
 ]
 
 [project.scripts]
