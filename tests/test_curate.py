@@ -20,6 +20,7 @@ VALID_TOOLS = {
                 {"method": "GET", "path": "/pets"},
                 {"method": "GET", "path": "/pets/{petId}"},
             ],
+            "dispatch": {"mode": "aggregate"},
             "params": {
                 "tag": {"type": "string", "required": False, "maps_to": "tag"},
                 "limit": {"type": "integer", "default": 20, "maps_to": "limit"},
@@ -44,6 +45,7 @@ VALID_TOOLS = {
                 {"method": "GET", "path": "/store/inventory"},
                 {"method": "GET", "path": "/pets/{petId}/orders"},
             ],
+            "dispatch": {"mode": "aggregate"},
             "read_only": True,
         },
     ]
@@ -185,6 +187,7 @@ def test_map_reduce_merges_all_proposals(make_fake_client):
                             {"method": "GET", "path": f"/{cluster}/op0"},
                             {"method": "GET", "path": f"/{cluster}/op1"},
                         ],
+                        "dispatch": {"mode": "aggregate"},
                     }
                 ]
             }
@@ -202,6 +205,7 @@ def test_map_reduce_merges_all_proposals(make_fake_client):
                         {"method": "GET", "path": "/cluster1/op0"},
                         {"method": "GET", "path": "/cluster2/op0"},
                     ],
+                    "dispatch": {"mode": "aggregate"},
                 }
             ]
         }

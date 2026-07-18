@@ -3,11 +3,13 @@ from pydantic import ValidationError
 
 from mcp_distill.ingest import load_spec
 from mcp_distill.toolplan import (
+    Auth,
     Tool,
     ToolPlan,
     ToolPlanError,
     assert_valid_against_spec,
     dump_toolplan,
+    infer_auth,
     load_toolplan,
     save_toolplan,
     validate_against_spec,
@@ -30,6 +32,7 @@ def _sample_plan():
                     {"method": "get", "path": "/pets"},
                     {"method": "GET", "path": "/pets/{petId}"},
                 ],
+                dispatch={"mode": "aggregate"},
                 params={
                     "tag": {"type": "string", "required": False, "maps_to": "tag"},
                     "limit": {"type": "integer", "default": 20, "maps_to": "limit"},
@@ -130,6 +133,7 @@ def test_cross_validation_collects_all_violations():
                     {"method": "GET", "path": "/nonexistent"},
                     {"method": "GET", "path": "/pets"},  # valid
                 ],
+                dispatch={"mode": "aggregate"},
             ),
             Tool(
                 name="bad_two",
@@ -147,3 +151,210 @@ def test_cross_validation_collects_all_violations():
     with pytest.raises(ToolPlanError) as exc:
         assert_valid_against_spec(plan, spec)
     assert len(exc.value.violations) == 2
+
+
+# --- v2: dispatch validation ------------------------------------------------
+
+
+def _multi(dispatch=None, params=None):
+    return dict(
+        name="t",
+        intent="x",
+        description="x",
+        endpoints=[
+            {"method": "GET", "path": "/search/repositories"},
+            {"method": "GET", "path": "/search/code"},
+        ],
+        dispatch=dispatch,
+        params=params or {},
+    )
+
+
+def test_multi_endpoint_without_dispatch_rejected():
+    with pytest.raises(ValidationError, match="no dispatch block"):
+        Tool(**_multi())
+
+
+def test_single_endpoint_with_dispatch_rejected():
+    with pytest.raises(ValidationError, match="requires >=2 endpoints"):
+        Tool(
+            name="t",
+            intent="x",
+            description="x",
+            endpoints=[{"method": "GET", "path": "/pets"}],
+            dispatch={"mode": "aggregate"},
+        )
+
+
+def test_single_endpoint_mode_single_ok():
+    t = Tool(
+        name="t",
+        intent="x",
+        description="x",
+        endpoints=[{"method": "GET", "path": "/pets"}],
+        dispatch={"mode": "single"},
+    )
+    assert t.dispatch.mode == "single"
+
+
+def test_select_requires_selector():
+    with pytest.raises(ValidationError, match="requires a `selector`"):
+        Tool(**_multi(dispatch={"mode": "select", "routes": {
+            "repositories": {"method": "GET", "path": "/search/repositories"}
+        }}, params={"type": {"type": "string", "required": True}}))
+
+
+def test_select_selector_must_be_required_param():
+    with pytest.raises(ValidationError, match="must be a REQUIRED param"):
+        Tool(**_multi(
+            dispatch={"mode": "select", "selector": "type", "routes": {
+                "repositories": {"method": "GET", "path": "/search/repositories"}
+            }},
+            params={"type": {"type": "string", "required": False}},
+        ))
+
+
+def test_select_selector_must_exist():
+    with pytest.raises(ValidationError, match="not a declared param"):
+        Tool(**_multi(
+            dispatch={"mode": "select", "selector": "nope", "routes": {
+                "repositories": {"method": "GET", "path": "/search/repositories"}
+            }},
+            params={"type": {"type": "string", "required": True}},
+        ))
+
+
+def test_select_route_must_be_subset_of_endpoints():
+    with pytest.raises(ValidationError, match="not one of the tool's endpoints"):
+        Tool(**_multi(
+            dispatch={"mode": "select", "selector": "type", "routes": {
+                "issues": {"method": "GET", "path": "/search/issues"}  # not an endpoint
+            }},
+            params={"type": {"type": "string", "required": True}},
+        ))
+
+
+def test_select_valid():
+    t = Tool(**_multi(
+        dispatch={"mode": "select", "selector": "type", "routes": {
+            "repositories": {"method": "GET", "path": "/search/repositories"},
+            "code": {"method": "GET", "path": "/search/code"},
+        }},
+        params={"type": {"type": "string", "required": True}},
+    ))
+    assert t.dispatch.mode == "select"
+    assert set(t.dispatch.routes) == {"repositories", "code"}
+
+
+def test_aggregate_rejects_selector_routes():
+    with pytest.raises(ValidationError, match="takes no selector/routes"):
+        Tool(**_multi(dispatch={"mode": "aggregate", "selector": "type"},
+                      params={"type": {"type": "string", "required": True}}))
+
+
+def test_aggregate_valid():
+    t = Tool(**_multi(dispatch={"mode": "aggregate"}))
+    assert t.dispatch.mode == "aggregate"
+
+
+# --- v2: dispatch round-trips through YAML -----------------------------------
+
+
+def test_dispatch_yaml_round_trip(tmp_path):
+    plan = ToolPlan(
+        api="github",
+        auth={"kind": "bearer", "env": "GITHUB_TOKEN"},
+        tools=[Tool(**_multi(
+            dispatch={"mode": "select", "selector": "type", "routes": {
+                "repositories": {"method": "GET", "path": "/search/repositories"},
+                "code": {"method": "GET", "path": "/search/code"},
+            }},
+            params={"type": {"type": "string", "required": True}},
+        ))],
+    )
+    path = tmp_path / "p.yaml"
+    save_toolplan(plan, path)
+    loaded = load_toolplan(path)
+    assert loaded.version == 2
+    assert loaded.tools[0].dispatch.mode == "select"
+    assert loaded.tools[0].dispatch.selector == "type"
+    assert loaded.tools[0].dispatch.routes["code"].path == "/search/code"
+    assert loaded.auth.kind == "bearer"
+    assert loaded.auth.env == "GITHUB_TOKEN"
+
+
+# --- v2: loading v1 files ----------------------------------------------------
+
+
+def test_load_v1_single_endpoint_file_ok(tmp_path):
+    v1 = tmp_path / "v1.yaml"
+    v1.write_text(
+        "api: petstore\nversion: 1\ntools:\n"
+        "- name: list_pets\n  intent: x\n  description: x\n"
+        "  endpoints:\n  - {method: GET, path: /pets}\n",
+        encoding="utf-8",
+    )
+    plan = load_toolplan(v1)
+    assert plan.version == 1
+    assert plan.tools[0].name == "list_pets"
+
+
+def test_load_v1_multi_endpoint_without_dispatch_errors(tmp_path):
+    v1 = tmp_path / "v1multi.yaml"
+    v1.write_text(
+        "api: petstore\nversion: 1\ntools:\n"
+        "- name: find_pets\n  intent: x\n  description: x\n"
+        "  endpoints:\n"
+        "  - {method: GET, path: /pets}\n"
+        '  - {method: GET, path: "/pets/{petId}"}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ToolPlanError) as exc:
+        load_toolplan(v1)
+    assert any("no dispatch block" in v for v in exc.value.violations)
+
+
+# --- v2: auth inference ------------------------------------------------------
+
+
+def test_auth_inferred_from_apikey_header():
+    spec = load_spec(FIXTURE)  # petstore declares apiKey header X-API-Key + oauth2
+    auth = infer_auth(spec, "petstore")
+    assert auth.kind == "header"
+    assert auth.name == "X-API-Key"
+    assert auth.env == "PETSTORE_API_KEY"
+    assert auth.assumed is False
+
+
+def test_auth_inferred_bearer_from_http_bearer():
+    spec = {"components": {"securitySchemes": {"b": {"type": "http", "scheme": "bearer"}}}}
+    auth = infer_auth(spec, "svc")
+    assert auth.kind == "bearer"
+    assert auth.name == "Authorization"
+    assert auth.env == "SVC_TOKEN"
+
+
+def test_auth_inferred_query_apikey():
+    spec = {"components": {"securitySchemes": {"k": {"type": "apiKey", "in": "query", "name": "api_key"}}}}
+    auth = infer_auth(spec, "svc")
+    assert auth.kind == "query"
+    assert auth.name == "api_key"
+
+
+def test_auth_assumed_bearer_when_none_declared():
+    spec = {"paths": {}}
+    auth = infer_auth(spec, "github-v3-rest-api")
+    assert auth.kind == "bearer"
+    assert auth.env == "GITHUB_V3_REST_API_TOKEN"
+    assert auth.assumed is True
+
+
+def test_assumed_auth_annotated_in_dump():
+    plan = ToolPlan(
+        api="github",
+        auth=Auth(kind="bearer", name="Authorization", env="GITHUB_TOKEN", assumed=True),
+        tools=[Tool(name="t", intent="x", description="x",
+                    endpoints=[{"method": "GET", "path": "/pets"}])],
+    )
+    text = dump_toolplan(plan)
+    assert "# auth: assumed" in text

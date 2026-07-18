@@ -7,6 +7,7 @@ Follow the same principles as full curation:
 4. Mutating tools get `read_only: false` and a description of what they change.
 5. Include `errors` guidance for codes an agent will actually hit (401/403, 404, 422, 429).
 6. Skip deprecated operations entirely.
+7. DISPATCH — any tool with MORE THAN ONE endpoint MUST include a `dispatch` block. Use `mode: select` (with a required `selector` param and a `routes` map of selector-value -> endpoint) when one param picks exactly one endpoint per call — e.g. a verb/kind router; the selector param is NOT sent to the API. Use `mode: aggregate` when a single intent wants ALL the endpoints called and merged. Single-endpoint tools MUST NOT include dispatch. Every route endpoint must be one of the tool's `endpoints`.
 
 Every endpoint you reference MUST appear verbatim (same METHOD and path) in this portion's digest — never invent endpoints.
 

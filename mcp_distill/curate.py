@@ -23,6 +23,7 @@ from mcp_distill.toolplan import (
     Tool,
     ToolList,
     ToolPlan,
+    infer_auth,
     validate_against_spec,
 )
 
@@ -253,7 +254,8 @@ def plan_spec(
             char_budget, max_output_tokens,
         )
 
-    plan = ToolPlan(api=slug, version=1, source=source, tools=tools)
+    auth = infer_auth(spec, slug)
+    plan = ToolPlan(api=slug, source=source, auth=auth, tools=tools)
     # Final belt-and-braces cross-check (the validator already enforced it).
     from mcp_distill.toolplan import assert_valid_against_spec
 
