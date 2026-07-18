@@ -8,6 +8,7 @@ from rich.table import Table
 
 from mcp_distill.analyze import SpecReport, analyze_spec
 from mcp_distill.curate import CurationError, plan_spec
+from mcp_distill.emit import EmitError, EmitResult, emit_server
 from mcp_distill.ingest import RefResolutionError, SpecLoadError, load_spec
 from mcp_distill.llm import (
     ENV_API_KEY,
@@ -21,7 +22,13 @@ from mcp_distill.llm import (
     resolve_config,
     resolve_max_output_tokens,
 )
-from mcp_distill.toolplan import ToolPlan, ToolPlanError, save_toolplan
+from mcp_distill.toolplan import (
+    ToolPlan,
+    ToolPlanError,
+    assert_valid_against_spec,
+    load_toolplan,
+    save_toolplan,
+)
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 console = Console()
@@ -253,8 +260,115 @@ def _render_plan_summary(plan_obj: ToolPlan, output: str) -> None:
     console.print(table)
     console.print(f"\n[green]Wrote[/green] {output}")
     console.print(
-        f"[dim]Edit {output} freely, then run `mcp-distill build` (coming in M2).[/dim]"
+        f"[dim]Edit {output} freely, then run "
+        f"`mcp-distill build {output} --spec <spec> -o <dir>`.[/dim]"
     )
+
+
+def _smoke_check(out_dir: str, expected: list[str]) -> list[str]:
+    """Import the generated server in-process and return its registered tools.
+
+    Raises RuntimeError if the code does not import or the registered tools do
+    not match the plan exactly.
+    """
+    import asyncio
+    import importlib
+    import sys
+    from pathlib import Path
+
+    abs_dir = str(Path(out_dir).resolve())
+    module_names = ("server", "api_client", "filters")
+    inserted = abs_dir not in sys.path
+    if inserted:
+        sys.path.insert(0, abs_dir)
+    saved = {m: sys.modules.pop(m, None) for m in module_names}
+    try:
+        importlib.invalidate_caches()
+        server = importlib.import_module("server")
+        tools = asyncio.run(server.mcp.list_tools())
+        registered = sorted(t.name for t in tools)
+    except Exception as exc:  # noqa: BLE001 - surfaced to the user as a build failure
+        raise RuntimeError(f"generated server failed to import: {exc}") from exc
+    finally:
+        for m in module_names:
+            sys.modules.pop(m, None)
+            if saved[m] is not None:
+                sys.modules[m] = saved[m]
+        if inserted and abs_dir in sys.path:
+            sys.path.remove(abs_dir)
+
+    if registered != sorted(expected):
+        raise RuntimeError(
+            f"registered tools {registered} do not match the plan's tools "
+            f"{sorted(expected)}."
+        )
+    return registered
+
+
+@app.command()
+def build(
+    toolplan: str = typer.Argument(..., help="Path to a ToolPlan YAML (from `plan`)."),
+    spec: str = typer.Option(
+        ..., "--spec", help="The OpenAPI spec the plan was built against (param routing needs it)."
+    ),
+    output: str = typer.Option(..., "-o", "--output", help="Output directory for the server package."),
+    base_url: str | None = typer.Option(
+        None, "--base-url", help="Override the spec's first server URL (baked as a constant)."
+    ),
+) -> None:
+    """Generate a runnable FastMCP server package from TOOLPLAN (deterministic)."""
+    try:
+        plan_obj = load_toolplan(toolplan)
+    except (ToolPlanError, ValueError) as exc:
+        console.print(f"[bold red]Invalid ToolPlan:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    try:
+        parsed = _load_spec_forgiving(spec)
+    except SpecLoadError as exc:
+        console.print(f"[bold red]Error:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    try:
+        assert_valid_against_spec(plan_obj, parsed)
+    except ToolPlanError as exc:
+        console.print(f"[bold red]Plan is inconsistent with the spec:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    try:
+        result: EmitResult = emit_server(plan_obj, parsed, output, base_url=base_url)
+    except EmitError as exc:
+        console.print(f"[bold red]Codegen error:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    _render_build_summary(result)
+
+    for warning in result.warnings:
+        console.print(f"[yellow]codegen warning:[/yellow] {warning}")
+
+    console.print("\n[dim]Smoke check: importing the generated server…[/dim]")
+    try:
+        registered = _smoke_check(output, result.tool_names)
+    except RuntimeError as exc:
+        console.print(f"[bold red]Smoke check failed:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        f"[green]Smoke check passed[/green] — FastMCP registered "
+        f"{len(registered)} tool(s): {', '.join(registered)}"
+    )
+
+
+def _render_build_summary(result: EmitResult) -> None:
+    console.print(
+        f"\n[green]Generated[/green] {len(result.tool_names)} tool(s) into "
+        f"[cyan]{result.out_dir}[/cyan] (base URL: {result.base_url})"
+    )
+    table = Table(title="Files written")
+    table.add_column("File")
+    for f in result.files:
+        table.add_row(f.name)
+    console.print(table)
 
 
 @app.command()
