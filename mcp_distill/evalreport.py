@@ -1,7 +1,7 @@
 """Eval reporting: raw metrics -> results.json + a human-readable report.md.
 
 The report leads with the context-cost story (tool-definition token sizes of the
-two servers — the 374k-vs-4k headline), then a per-scenario before/after table,
+two servers, the 374k-vs-4k headline), then a per-scenario before/after table,
 then aggregates. Pure functions over the runner's payload dict so the rendering
 is unit-testable from a canned results.json.
 """

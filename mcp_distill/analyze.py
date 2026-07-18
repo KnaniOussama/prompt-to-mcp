@@ -1,7 +1,7 @@
 """Deterministic, no-LLM analysis of a dereferenced OpenAPI spec.
 
 Pure functions operating on plain dicts, returning a Pydantic `SpecReport`.
-Kept CLI-independent so `plan` and `eval` (later milestones) can reuse it.
+Kept CLI-independent so `plan` and `eval` can reuse it.
 """
 
 from __future__ import annotations

@@ -3,7 +3,7 @@
 `emit_server(plan, spec, out_dir)` writes a self-contained package (server.py,
 api_client.py, filters.py, README.md). Same inputs -> byte-identical output; no
 LLM calls. Param routing (path/query/body) is resolved HERE, at generation
-time, from the spec operations — which is why `build` needs the spec.
+time, from the spec operations, which is why `build` needs the spec.
 """
 
 from __future__ import annotations

@@ -124,7 +124,7 @@ def _extract_json(text: str) -> dict[str, Any]:
     """Parse JSON, tolerating prose around it.
 
     Tries the whole (fence-stripped) text first, then the substring from the
-    first '{' to the last '}' — which recovers a valid object embedded in a
+    first '{' to the last '}', which recovers a valid object embedded in a
     prose preamble/postamble ("Here is the config: {...} hope this helps").
     Raises json.JSONDecodeError if neither parses.
     """
@@ -256,7 +256,7 @@ def plan_spec(
 
     auth = infer_auth(spec, slug)
     plan = ToolPlan(api=slug, source=source, auth=auth, tools=tools)
-    # Final belt-and-braces cross-check (the validator already enforced it).
+    # Defensive re-check; the validator already enforced this.
     from mcp_distill.toolplan import assert_valid_against_spec
 
     assert_valid_against_spec(plan, spec)
@@ -378,7 +378,7 @@ def _full_candidates(tools: list[Tool]) -> str:
 
 
 def _condense_candidates(tools: list[Tool]) -> str:
-    """Names / intents / endpoints only — last-resort form when full bodies won't fit."""
+    """Names / intents / endpoints only; last-resort form when full bodies won't fit."""
     payload = [
         {
             "name": t.name,

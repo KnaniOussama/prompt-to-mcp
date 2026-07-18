@@ -1,4 +1,4 @@
-"""mcp-distill CLI. Rendering only — all parsing/analysis lives in ingest.py / analyze.py."""
+"""mcp-distill CLI. Rendering only; all parsing/analysis lives in ingest.py / analyze.py."""
 
 from __future__ import annotations
 
@@ -437,7 +437,7 @@ def eval_cmd(
 ) -> None:
     """Run scenarios against the naive baseline and the distilled server, and emit a report.
 
-    Exit code is 0 even when scenarios fail — the report IS the product. A
+    Exit code is 0 even when scenarios fail: the report IS the product. A
     non-zero exit means the harness itself could not run.
     """
     if only not in ("both", "naive", "distilled"):

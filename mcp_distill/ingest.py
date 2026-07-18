@@ -1,6 +1,6 @@
 """Spec loading: local file or http(s) URL, JSON or YAML, with $ref resolution.
 
-Kept CLI-independent so later milestones (`plan`, `eval`) can reuse it.
+Kept CLI-independent so `plan` and `eval` can reuse it.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def load_spec(spec: str, *, resolve_refs: bool = True) -> dict[str, Any]:
 
     try:
         resolved = jsonref.replace_refs(raw, base_uri=base_uri, lazy_load=False, proxies=False)
-    except Exception as exc:  # noqa: BLE001 - deliberately broad, see RefResolutionError contract
+    except Exception as exc:  # noqa: BLE001 - any resolver failure degrades to RefResolutionError
         raise RefResolutionError(
             f"$ref resolution failed ({type(exc).__name__}: {exc}); "
             "falling back to the raw, un-dereferenced spec.",

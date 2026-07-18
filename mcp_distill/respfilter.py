@@ -4,7 +4,7 @@ This is the canonical implementation. `emit` ships a byte-identical standalone
 copy (`filters.py`) into every generated server so the output has NO runtime
 dependency on mcp_distill; `tests/test_respfilter.py` asserts the two agree.
 
-Semantics (see DESIGN + M2 spec):
+Semantics (see DESIGN):
 - Fields are dot-paths: ``owner.login``, ``items.name``, ``total_count``.
 - At each step, if the current value is a LIST, the remaining path is mapped
   over its elements (so ``items.name`` keeps ``name`` of every element of the

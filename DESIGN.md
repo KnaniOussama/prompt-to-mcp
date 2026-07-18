@@ -40,7 +40,7 @@ spec.yaml
    │            - response schema size estimates (token cost per endpoint)
    │            → produces a compact "spec digest" (fits in one LLM context)
    ▼
-[3 CURATE]      LLM pass (Claude API):
+[3 CURATE]      LLM pass:
    │            digest → proposed workflows → ToolPlan YAML
    │            (N high-level tools, agent-quality descriptions,
    │             endpoint composition, response field filters)
@@ -56,9 +56,9 @@ spec.yaml
                 → report.md with the numbers
 ```
 
-### Why the ToolPlan IR is the heart of the design
-- **Editable**: human reviews/tweaks before codegen (the "hybrid approach" everyone recommends).
-- **Diffable**: re-running `plan` shows what the LLM changed.
+### Why the ToolPlan IR is central
+- **Editable**: human reviews/tweaks before codegen.
+- **Diff-friendly**: re-running `plan` shows what the LLM changed.
 - **Cacheable**: `build` is deterministic and free; only `plan` and `eval` cost tokens.
 - **Portable**: later we can emit TypeScript from the same IR (v2).
 
@@ -88,8 +88,8 @@ tools:
 
 ## 4. Eval harness design
 
-The portfolio centerpiece. Clean experiment: same agent model, same harness, same
-scenarios — only the tool surface differs.
+A clean experiment: same agent model, same harness, same scenarios; only the
+tool surface differs.
 
 **Scenario** (also editable YAML):
 ```yaml
@@ -112,8 +112,8 @@ scenarios — only the tool surface differs.
 - Wall time
 
 **Cost controls:** HTTP record/replay (VCR-style cassettes) so re-runs and CI are
-free; small N (3–5 trials); agent runs on a mid-tier model (that's also the honest
-choice — curation should help mid-tier models most).
+free; small N (3–5 trials); agent runs on a mid-tier model (curation should help
+mid-tier models most).
 
 **Safety:** read-only scenario tier by default; write scenarios only against
 sandbox targets (dedicated GitHub org, Stripe test mode).
@@ -122,7 +122,7 @@ sandbox targets (dedicated GitHub org, Stripe test mode).
 
 - Python ≥3.12, `uv` for packaging
 - FastMCP (runtime + naive baseline), Typer (CLI), Pydantic (ToolPlan schema), Jinja2 (codegen)
-- Anthropic SDK for curation pass + eval agent loop
+- Anthropic and OpenAI-compatible SDKs for curation pass + eval agent loop
 - pytest; cassettes for HTTP replay
 
 ## 6. Milestones
@@ -135,15 +135,7 @@ sandbox targets (dedicated GitHub org, Stripe test mode).
 | M3 | `eval` | Baseline vs distilled report with all four metrics on ≥5 scenarios |
 | M4 | Demo + README | GitHub headline numbers, Stripe second example, quickstart |
 
-## 7. Work split
-
-| Role | Who |
-|------|-----|
-| Architecture, ToolPlan/scenario schemas, prompt design, code review | author |
-| Codegen engine, eval harness, curation pass | author |
-| Scaffolding, templates, tests, docs, fixtures | author |
-
-## 8. Risks & mitigations
+## 7. Risks & mitigations
 
 - **Huge specs blow the curation context** → the ANALYZE digest is the mitigation; curate per-cluster if still too big, then a merge pass.
 - **Eval cost** → cassettes, small N, mid-tier agent model.

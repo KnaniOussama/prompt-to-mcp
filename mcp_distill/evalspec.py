@@ -6,7 +6,7 @@ A scenario is a task prompt plus a success rubric. The rubric is a list of
 - ``contains`` : case-insensitive substring on the agent's final answer.
 - ``regex``    : regex search on the final answer.
 - ``judge``    : an LLM-as-judge fallback (uses ``LLMClient.complete``) that
-                 returns a strict JSON verdict — for facts a substring can't pin.
+                 returns a strict JSON verdict, for facts a substring can't pin.
 
 Success checks should key on facts that don't drift (names, languages), never
 volatile live numbers; use ``judge`` or a permissive ``regex`` where data varies.

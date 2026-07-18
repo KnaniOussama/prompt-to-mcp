@@ -1,6 +1,6 @@
-"""ToolPlan — the editable intermediate representation at the heart of mcp-distill.
+"""ToolPlan: the editable intermediate representation between `plan` and `build`.
 
-`plan` writes it, humans hand-edit it, `build` (M2) consumes it. Pydantic models
+`plan` writes it, humans hand-edit it, `build` consumes it. Pydantic models
 with YAML round-trip and cross-validation against the source spec.
 """
 
@@ -224,7 +224,7 @@ class ToolPlan(BaseModel):
         return self
 
 
-# --- auth inference (deterministic — NOT emitted by the LLM) ----------------
+# --- auth inference (deterministic, NOT emitted by the LLM) -----------------
 
 
 def _env_base(api_slug: str) -> str:

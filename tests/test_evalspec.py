@@ -1,4 +1,4 @@
-"""Scenario schema, success checks, and the LLM-judge — all offline."""
+"""Scenario schema, success checks, and the LLM-judge, all offline."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Part C/F: deterministic codegen + generated-server behaviour."""
+"""Deterministic codegen and generated-server behaviour."""
 
 from __future__ import annotations
 

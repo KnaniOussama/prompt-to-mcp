@@ -1,4 +1,4 @@
-"""Report rendering from a canned payload — structural (golden-ish) assertions."""
+"""Report rendering from a canned payload: structural (golden-ish) assertions."""
 
 from __future__ import annotations
 

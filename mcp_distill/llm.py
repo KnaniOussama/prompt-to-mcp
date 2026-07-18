@@ -1,15 +1,15 @@
 """Provider-pluggable LLM client layer.
 
-A deliberately tiny abstraction so `plan` (and later milestones) can point at
-ANY model: Anthropic-native, or anything speaking the OpenAI chat-completions
-protocol (OpenAI, OpenRouter, Ollama, vLLM, Groq, ...).
+A small abstraction so `plan` can point at any model: Anthropic-native, or
+anything speaking the OpenAI chat-completions protocol (OpenAI, OpenRouter,
+Ollama, vLLM, Groq, and so on).
 
 Config resolution precedence (highest first):
     CLI flags  >  environment variables  >  .env file (CWD)  >  provider preset
 
-NOTE: M3's eval harness will extend the LLMClient protocol with tool-use
-support (an agent loop). Do NOT build that here — `complete()` is a single
-system+user -> text call, which is all curation needs.
+`complete()` is a single system+user -> text call, which is all curation needs.
+The tool-use agent loop the eval harness uses lives in the ChatClient protocol
+below.
 """
 
 from __future__ import annotations
@@ -30,20 +30,18 @@ ENV_BASE_URL = "MCP_DISTILL_BASE_URL"
 ENV_API_PROTOCOL = "MCP_DISTILL_API_PROTOCOL"
 ENV_MAX_OUTPUT_TOKENS = "MCP_DISTILL_MAX_OUTPUT_TOKENS"
 
-# Generous default: some OpenAI-compatible gateways (e.g. Gemini's) count a
-# model's hidden REASONING tokens against this same budget, so a small cap can
-# leave almost no room for the visible JSON. 32k keeps headroom for both.
+# Some OpenAI-compatible gateways (e.g. Gemini's) count a model's hidden
+# reasoning tokens against this same budget, so a small cap can leave almost no
+# room for the visible JSON. 32k keeps headroom for both.
 DEFAULT_MAX_OUTPUT_TOKENS = 32768
 
 # Fallback key names, tried in order after MCP_DISTILL_API_KEY.
 #
-# NOTE: these fallbacks are protocol-agnostic BY DESIGN — an OpenAI-protocol run
-# will happily pick up an ANTHROPIC_API_KEY (or vice versa) if that is the only
-# key present. We do not try to guess which key "belongs" to which protocol:
-# users routinely point the OpenAI-compat client at non-OpenAI gateways, and a
-# stray key from the other ecosystem is harmless here — if it is wrong, the
-# provider's own 401/authentication error is the clearest, most actionable
-# signal, far better than us second-guessing the key's origin.
+# These fallbacks are protocol-agnostic: an OpenAI-protocol run will pick up an
+# ANTHROPIC_API_KEY (or vice versa) when that is the only key present. We do not
+# guess which key "belongs" to which protocol, since users routinely point the
+# OpenAI-compat client at non-OpenAI gateways. If the key is wrong, the
+# provider's own 401 is a clearer signal than second-guessing its origin.
 FALLBACK_KEY_ENV = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
 
 PROTOCOLS = ("anthropic", "openai")
@@ -63,10 +61,10 @@ class LLMClient(Protocol):
     def complete(self, *, system: str, user: str, max_tokens: int = 8192) -> str: ...
 
 
-# --- chat-with-tools interface (M3 eval agent loop) -------------------------
+# --- chat-with-tools interface (eval agent loop) ----------------------------
 #
 # `complete()` above is a one-shot system+user -> text call, all curation needs.
-# The eval harness needs an *agent loop*: the model can ask to invoke tools, we
+# The eval harness needs an agent loop: the model can ask to invoke tools, we
 # execute them, feed results back, and repeat. These provider-neutral dataclasses
 # are the wire format for that loop; each concrete client converts them to/from
 # its SDK's native shape in `chat()`.
@@ -94,7 +92,7 @@ class ChatTurn:
     """A single provider-neutral message in an agent conversation.
 
     - role "user":      a user message (`content`).
-    - role "assistant": the model's reply — `content` (may be None) and/or
+    - role "assistant": the model's reply: `content` (may be None) and/or
       `tool_calls` it wants executed.
     - role "tool":      the result of ONE tool call; `content` is the result
       text and `tool_call_id` links it back to the request.
@@ -498,7 +496,7 @@ class AnthropicClient:
 
 
 class OpenAICompatClient:
-    """Official `openai` SDK with a base_url — OpenAI, OpenRouter, Ollama, vLLM, Groq..."""
+    """Official `openai` SDK with a base_url: OpenAI, OpenRouter, Ollama, vLLM, Groq."""
 
     def __init__(self, *, api_key: str | None, model: str, base_url: str | None = None) -> None:
         import openai

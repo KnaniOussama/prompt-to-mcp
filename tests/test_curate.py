@@ -293,7 +293,7 @@ def test_map_reduce_full_fidelity_when_candidates_fit(make_fake_client):
     assert [t.name for t in plan.tools] == ["unified"]
     merge_system = client.calls[-1]["system"]
     merge_user = client.calls[-1]["user"]
-    # Full candidate detail reached the merge model — assert on candidate VALUES
+    # Full candidate detail reached the merge model; assert on candidate VALUES
     # (not schema words, which always contain "maps_to"/"response_filter").
     assert "cand_0" in merge_user
     assert '"query"' in merge_user  # a candidate param's maps_to value

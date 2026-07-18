@@ -1,4 +1,4 @@
-"""Protocol conversion for the chat-with-tools layer — no SDK network paths.
+"""Protocol conversion for the chat-with-tools layer, with no SDK network paths.
 
 We feed the parsers SDK-SHAPED fakes (plain namespaces mirroring the anthropic
 Message / openai ChatCompletion object graphs) and assert the neutral<->native

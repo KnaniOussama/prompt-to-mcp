@@ -1,9 +1,9 @@
 """Eval runner: run task scenarios against BOTH servers with the same agent.
 
-The experiment (DESIGN §4): identical agent model, harness, and scenarios — only
+The experiment (DESIGN §4): identical agent model, harness, and scenarios; only
 the tool surface differs.
 
-- ``naive``     = ``FastMCP.from_openapi(spec)`` — one tool per operation.
+- ``naive``     = ``FastMCP.from_openapi(spec)``: one tool per operation.
 - ``distilled`` = the generated server package (import its self-contained
   ``server.py``).
 
@@ -12,15 +12,15 @@ Both are driven through the SAME ``fastmcp.Client`` API (``list_tools`` /
 collect: outcome, task success, tool calls, tokens, wall time, and an ordered
 transcript.
 
-Outcomes are honest about failure modes:
+Each trial records one of three outcomes:
 
-- ``completed``      — the agent produced a final answer; ``success`` says
+- ``completed``:      the agent produced a final answer; ``success`` says
   whether it passed the scenario's checks.
-- ``provider_error`` — the LLM provider rejected a request (e.g. the naive
+- ``provider_error``: the LLM provider rejected a request (e.g. the naive
   GitHub server's ~374k tokens of tool definitions blow the context/TPM limit).
-  This is a RESULT, recorded with the provider's error text — never a silent
+  This is a RESULT, recorded with the provider's error text, not a silent
   truncation of the tool list.
-- ``harness_error``  — an exception inside the trial (tool execution blew up, or
+- ``harness_error``:  an exception inside the trial (tool execution blew up, or
   the judge failed). One bad trial never crashes the whole eval.
 """
 
@@ -44,7 +44,7 @@ from fastmcp import Client, FastMCP
 from mcp_distill.evalspec import Scenario, evaluate_success, make_llm_judge
 from mcp_distill.llm import ChatResponse, ChatTurn
 
-# Fixed, neutral system prompt — identical for both servers so the tool surface
+# Fixed, neutral system prompt, identical for both servers so the tool surface
 # is the ONLY variable in the experiment.
 AGENT_SYSTEM = (
     "You are an assistant with tools. Use the tools to find the information you "
@@ -61,13 +61,13 @@ class ProviderError(RuntimeError):
 
 
 class HarnessError(RuntimeError):
-    """An unexpected failure inside a trial (tool exec, judge, orchestration)."""
+    """An unexpected failure inside a trial (tool exec, judge, or run loop)."""
 
 
 # --- 429 / rate-limit resilience --------------------------------------------
 #
 # Free tiers (e.g. Gemini's) rate-limit aggressively: a burst of chat calls
-# earns an HTTP 429 ("RESOURCE_EXHAUSTED" / quota). That is transient — the
+# earns an HTTP 429 ("RESOURCE_EXHAUSTED" / quota). That is transient, so the
 # right response is to back off and retry, NOT to record a permanent
 # ``provider_error``. A *non*-429 provider error (context too large, a 400) is
 # permanent and must fail immediately: retrying a 414k-token request just burns
@@ -158,7 +158,7 @@ def chat_with_backoff(
 
     Transient 429/quota errors are retried per ``policy`` (with a fake ``sleep``
     this is fully unit-testable). Any non-429 provider error is raised as a
-    permanent ``ProviderError`` on the first occurrence — no retry.
+    permanent ``ProviderError`` on the first occurrence, with no retry.
     """
     policy = policy or BackoffPolicy()
     attempt = 0
@@ -247,18 +247,18 @@ def estimate_tokens(obj: Any) -> int:
 # --- pre-flight context guard -----------------------------------------------
 #
 # Some providers (Ollama, notably) SILENTLY TRUNCATE a prompt that overflows the
-# model's context window instead of raising — so a server whose tool definitions
+# model's context window instead of raising, so a server whose tool definitions
 # alone dwarf the context (the naive GitHub server is ~414k tokens) would produce
-# a dishonest, garbage run rather than a clean rejection. When the caller tells us
-# the model's context size, we refuse to run such a server and record every one of
-# its trials as an honest ``provider_error`` instead.
+# a meaningless run rather than a clean rejection. When the caller tells us the
+# model's context size, we refuse to run such a server and record every one of
+# its trials as a ``provider_error`` instead.
 
 
 def context_guard_message(tool_def_tokens: int, model_context: int | None) -> str | None:
     """Return a ``provider_error`` message if a server's tool definitions would
     overflow ``model_context`` (and thus be silently truncated), else None.
 
-    ``model_context`` is None when the guard is disabled — then this always
+    ``model_context`` is None when the guard is disabled; then this always
     returns None and every server runs regardless of size.
     """
     if model_context is None:
@@ -620,7 +620,7 @@ def run_trial(
                 fh.write(json.dumps(event, default=str) + "\n")
         transcript_path = fname
 
-    # Success evaluation — a judge/check exception is a harness_error, not a crash.
+    # Success evaluation: a judge/check exception is a harness_error, not a crash.
     # Space the (provider-backed) judge call from the last agent turn on paced runs.
     if pace > 0 and any(c.kind == "judge" for c in scenario.success.checks):
         time.sleep(pace)
@@ -663,7 +663,7 @@ def run_trial(
     )
 
 
-# --- orchestration ----------------------------------------------------------
+# --- run loop ---------------------------------------------------------------
 
 
 @dataclass
@@ -675,7 +675,7 @@ class EvalConfig:
     only: str = "both"  # both | naive | distilled
     naive_max_tools: int | None = None
     max_output_tokens: int = 4096
-    pace: float = 0.0  # courtesy delay (s) between chat calls — free-tier survival
+    pace: float = 0.0  # courtesy delay (s) between chat calls, for free-tier survival
     backoff: BackoffPolicy | None = None  # None → default 429 retry schedule
     model_context: int | None = None  # tokens; None → no pre-flight context guard
 
@@ -699,7 +699,7 @@ def run_eval(
     restore: Callable[[], None] | None = None
     servers_meta: dict[str, Any] = {}
     results: list[dict[str, Any]] = []
-    # Judge calls hit the provider too — give them the same 429 backoff so a
+    # Judge calls hit the provider too; give them the same 429 backoff so a
     # free-tier rate-limit on judging doesn't spuriously fail a completed trial.
     judge = make_llm_judge(_BackoffJudgeClient(llm, policy=config.backoff))
 

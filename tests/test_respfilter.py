@@ -1,4 +1,4 @@
-"""Part B: response-filter semantics — the full matrix."""
+"""Response-filter semantics: the full matrix."""
 
 from mcp_distill.respfilter import apply_filter
 

@@ -21,7 +21,7 @@ distilled      9 tools │ ▏                                            1,758 
 
 The naive tool list alone is about 13 times larger than the entire window. It cannot
 fit before the agent reads a single word of the task. Providers differ in how they
-fail, and the harness records both honestly:
+fail, and the harness records both:
 
 | Provider behavior on an oversized tool list | What the harness does |
 |---|---|
@@ -84,7 +84,7 @@ Four commands. One of them costs tokens.
 flowchart LR
     S["OpenAPI spec<br/>(1,206 ops)"] --> I["inspect<br/><i>damage report</i>"]
     I --> P["plan<br/><i>1 LLM pass</i>"]
-    P --> Y[["ToolPlan YAML<br/>editable, diffable"]]
+    P --> Y[["ToolPlan YAML<br/>editable, diff-friendly"]]
     Y --> B["build<br/><i>deterministic codegen</i>"]
     B --> M["FastMCP server<br/>(9 tools)"]
     M --> E["eval<br/><i>naive vs distilled</i>"]

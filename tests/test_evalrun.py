@@ -223,7 +223,7 @@ def test_tool_error_is_recoverable(tmp_path):
 # --- tool cap ---------------------------------------------------------------
 
 
-# --- 429 backoff logic (fake clock — no real waiting) -----------------------
+# --- 429 backoff logic (fake clock, no real waiting) ------------------------
 
 
 class _StatusError(Exception):
@@ -391,13 +391,13 @@ def test_context_guard_does_not_fire_when_within_context():
 
 
 def test_context_guard_disabled_when_no_context_given():
-    # model_context=None means the guard is off — never fires, even for huge servers.
+    # model_context=None means the guard is off; never fires, even for huge servers.
     assert context_guard_message(414_263, None) is None
 
 
 def test_context_guard_records_provider_error_rows(tmp_path, monkeypatch):
     # End-to-end through run_eval: a distilled server that overflows the given
-    # context is refused up front — every trial is a provider_error, and the LLM
+    # context is refused up front: every trial is a provider_error, and the LLM
     # is NEVER called (guard is pre-flight).
     from mcp_distill import evalrun
     from mcp_distill.evalrun import EvalConfig, run_eval

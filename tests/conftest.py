@@ -1,4 +1,4 @@
-"""Shared test fixtures. All tests are fully offline — no network."""
+"""Shared test fixtures. All tests are fully offline, with no network."""
 
 from __future__ import annotations
 
