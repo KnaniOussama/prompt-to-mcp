@@ -1,0 +1,530 @@
+{
+  "spec_base_url": "https://api.github.com",
+  "server_dir": "generated/github",
+  "model": "qwen2.5:7b",
+  "trials": "distilled 3, naive 1",
+  "only": "both",
+  "naive_max_tools": null,
+  "pace": 0.0,
+  "servers": {
+    "naive": {
+      "included": true,
+      "load_error": null,
+      "tool_count": 1206,
+      "tool_def_tokens": 414263
+    },
+    "distilled": {
+      "included": true,
+      "load_error": null,
+      "tool_count": 9,
+      "tool_def_tokens": 1758
+    }
+  },
+  "results": [
+    {
+      "scenario_id": "repo-overview",
+      "server": "naive",
+      "trial": 0,
+      "outcome": "provider_error",
+      "success": false,
+      "hit_max_steps": false,
+      "steps": 0,
+      "tool_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wall_s": 0.0,
+      "final_answer": "",
+      "checks": [],
+      "error": "tool definitions (~414,263 tok) exceed model context (32,768 tok); provider would silently truncate \u2014 not run",
+      "transcript_path": ""
+    },
+    {
+      "scenario_id": "repo-metadata",
+      "server": "naive",
+      "trial": 0,
+      "outcome": "provider_error",
+      "success": false,
+      "hit_max_steps": false,
+      "steps": 0,
+      "tool_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wall_s": 0.0,
+      "final_answer": "",
+      "checks": [],
+      "error": "tool definitions (~414,263 tok) exceed model context (32,768 tok); provider would silently truncate \u2014 not run",
+      "transcript_path": ""
+    },
+    {
+      "scenario_id": "search-repo",
+      "server": "naive",
+      "trial": 0,
+      "outcome": "provider_error",
+      "success": false,
+      "hit_max_steps": false,
+      "steps": 0,
+      "tool_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wall_s": 0.0,
+      "final_answer": "",
+      "checks": [],
+      "error": "tool definitions (~414,263 tok) exceed model context (32,768 tok); provider would silently truncate \u2014 not run",
+      "transcript_path": ""
+    },
+    {
+      "scenario_id": "list-branches",
+      "server": "naive",
+      "trial": 0,
+      "outcome": "provider_error",
+      "success": false,
+      "hit_max_steps": false,
+      "steps": 0,
+      "tool_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wall_s": 0.0,
+      "final_answer": "",
+      "checks": [],
+      "error": "tool definitions (~414,263 tok) exceed model context (32,768 tok); provider would silently truncate \u2014 not run",
+      "transcript_path": ""
+    },
+    {
+      "scenario_id": "repo-language",
+      "server": "naive",
+      "trial": 0,
+      "outcome": "provider_error",
+      "success": false,
+      "hit_max_steps": false,
+      "steps": 0,
+      "tool_calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wall_s": 0.0,
+      "final_answer": "",
+      "checks": [],
+      "error": "tool definitions (~414,263 tok) exceed model context (32,768 tok); provider would silently truncate \u2014 not run",
+      "transcript_path": ""
+    },
+    {
+      "scenario_id": "repo-overview",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 2,
+      "input_tokens": 3601,
+      "output_tokens": 108,
+      "wall_s": 5.559,
+      "final_answer": "Based on the repository overview for `python/cpython`, the primary programming language used in this repository is Python. As of the latest data, there are approximately 9,461 open issues in the repository.",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='Python'"
+        },
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='[0-9][0-9,]*'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer correctly identifies Python as the primary language and provides an open-issue count."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-overview__t0.jsonl"
+    },
+    {
+      "scenario_id": "repo-overview",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3542,
+      "output_tokens": 58,
+      "wall_s": 3.643,
+      "final_answer": "The primary programming language of the `python/cpython` repository is Python. It currently has approximately 9,461 open issues.",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='Python'"
+        },
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='[0-9][0-9,]*'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer correctly states the primary language and provides an open-issue count."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-overview__t1.jsonl"
+    },
+    {
+      "scenario_id": "repo-overview",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 2,
+      "input_tokens": 3603,
+      "output_tokens": 95,
+      "wall_s": 4.651,
+      "final_answer": "The primary programming language of the `python/cpython` repository is Python. It currently has approximately 9,461 open issues.",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='Python'"
+        },
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='[0-9][0-9,]*'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer correctly identifies Python as the primary language and provides an open-issue count."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-overview__t2.jsonl"
+    },
+    {
+      "scenario_id": "repo-metadata",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3458,
+      "output_tokens": 63,
+      "wall_s": 3.914,
+      "final_answer": "The `octocat/Hello-World` repository is owned by `octocat`. Its description is: \"My first repository on GitHub!\".",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='octocat'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Identifies octocat as owner and states it's their first repository on GitHub."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-metadata__t0.jsonl"
+    },
+    {
+      "scenario_id": "repo-metadata",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3458,
+      "output_tokens": 60,
+      "wall_s": 3.65,
+      "final_answer": "The octocat/Hello-World repository is owned by octocat. Its description is: \"My first repository on GitHub!\".",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='octocat'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer correctly identifies octocat as the owner and accurately conveys that it is their first repository."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-metadata__t1.jsonl"
+    },
+    {
+      "scenario_id": "repo-metadata",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 3,
+      "tool_calls": 2,
+      "input_tokens": 5270,
+      "output_tokens": 221,
+      "wall_s": 7.528,
+      "final_answer": "The `octocat/Hello-World` repository is owned by `octocat`. The description of the repository is \"My first repository on GitHub!\".",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='octocat'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer correctly identifies octocat as the owner and provides an accurate description that indicates it's their first repository."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-metadata__t2.jsonl"
+    },
+    {
+      "scenario_id": "search-repo",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": false,
+      "hit_max_steps": true,
+      "steps": 6,
+      "tool_calls": 6,
+      "input_tokens": 10611,
+      "output_tokens": 218,
+      "wall_s": 7.848,
+      "final_answer": "",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": false,
+          "detail": "value='flask'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer matches the required format."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__search-repo__t0.jsonl"
+    },
+    {
+      "scenario_id": "search-repo",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": false,
+      "hit_max_steps": true,
+      "steps": 6,
+      "tool_calls": 6,
+      "input_tokens": 11306,
+      "output_tokens": 405,
+      "wall_s": 13.331,
+      "final_answer": "",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": false,
+          "detail": "value='flask'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer matches the required format."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__search-repo__t1.jsonl"
+    },
+    {
+      "scenario_id": "search-repo",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 4,
+      "tool_calls": 3,
+      "input_tokens": 6791,
+      "output_tokens": 157,
+      "wall_s": 6.334,
+      "final_answer": "The search query returned more than one result. To provide the exact repository for the Flask Python web framework, we can narrow down the search by looking at the `full_name` property of the top results or specify additional keywords. However, based on common usage and popularity, the full name of the repository is likely `pallets/flask`.",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='flask'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer provides the required owner/repo form."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__search-repo__t2.jsonl"
+    },
+    {
+      "scenario_id": "list-branches",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3448,
+      "output_tokens": 66,
+      "wall_s": 4.062,
+      "final_answer": "The branches in the octocat/Hello-World repository are as follows:\n\n1. master\n2. octocat-patch-1\n3. test",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='master'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer lists the master branch and additional branches."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-branches__t0.jsonl"
+    },
+    {
+      "scenario_id": "list-branches",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3448,
+      "output_tokens": 63,
+      "wall_s": 3.585,
+      "final_answer": "The branches in the octocat/Hello-World repository are as follows:\n- master\n- octocat-patch-1\n- test",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='master'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Answer includes the master branch and additional branches."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-branches__t1.jsonl"
+    },
+    {
+      "scenario_id": "list-branches",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3448,
+      "output_tokens": 63,
+      "wall_s": 3.327,
+      "final_answer": "The branches in the octocat/Hello-World repository are as follows:\n- master\n- octocat-patch-1\n- test",
+      "checks": [
+        {
+          "kind": "contains",
+          "passed": true,
+          "detail": "value='master'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer lists the branches including master."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-branches__t2.jsonl"
+    },
+    {
+      "scenario_id": "repo-language",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3401,
+      "output_tokens": 45,
+      "wall_s": 3.072,
+      "final_answer": "The primary programming language of the torvalds/linux repository is C.",
+      "checks": [
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Correctly states the primary language is C."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-language__t0.jsonl"
+    },
+    {
+      "scenario_id": "repo-language",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3401,
+      "output_tokens": 45,
+      "wall_s": 2.88,
+      "final_answer": "The primary programming language of the torvalds/linux repository is C.",
+      "checks": [
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Correctly states the primary language."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-language__t1.jsonl"
+    },
+    {
+      "scenario_id": "repo-language",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3401,
+      "output_tokens": 45,
+      "wall_s": 2.927,
+      "final_answer": "The primary programming language of the torvalds/linux repository is C.",
+      "checks": [
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Correctly states the primary language is C."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__repo-language__t2.jsonl"
+    }
+  ]
+}

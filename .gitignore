@@ -23,9 +23,11 @@ htmlcov/
 # Project-specific
 specs/
 
-# Eval run outputs (large, regenerated) — keep only a checked-in example.
+# Eval run outputs (large, regenerated) — keep the checked-in example and the
+# headline head-to-head run behind the README numbers.
 eval_runs/*
 !eval_runs/example/
+!eval_runs/headline/
 
 # Secrets / local config
 .env
