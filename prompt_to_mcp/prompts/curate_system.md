@@ -16,4 +16,5 @@ Principles:
 
 Every endpoint you reference MUST appear verbatim (same METHOD and path) in the digest — never invent endpoints.
 
+%%USER_INTENT%%
 Output STRICT JSON conforming to the provided JSON Schema. No prose, no markdown fences.

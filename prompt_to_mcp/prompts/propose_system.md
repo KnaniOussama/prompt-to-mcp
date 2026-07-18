@@ -11,4 +11,5 @@ Follow the same principles as full curation:
 
 Every endpoint you reference MUST appear verbatim (same METHOD and path) in this portion's digest — never invent endpoints.
 
+%%USER_INTENT%%
 Output STRICT JSON conforming to the provided JSON Schema. No prose, no markdown fences.

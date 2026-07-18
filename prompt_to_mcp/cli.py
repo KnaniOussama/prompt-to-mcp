@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -57,7 +58,8 @@ def _load_spec_forgiving(spec: str) -> dict:
 
 @app.callback()
 def main() -> None:
-    """prompt-to-mcp: turn any OpenAPI spec into a curated MCP server."""
+    """prompt-to-mcp: describe the MCP server you want, point at an OpenAPI spec,
+    get a small curated FastMCP server plus an eval harness that measures it."""
 
 
 def _render_report(report: SpecReport, spec: str) -> None:
@@ -161,10 +163,66 @@ def inspect(
     _render_report(report, spec)
 
 
+def _resolve_intent(
+    *, description: str | None, intent_file: str | None, auto: bool
+) -> str | None:
+    """Resolve the curation intent from the CLI mode flags.
+
+    Returns the description string in prompt-first mode, or None in --auto mode.
+    Raises ValueError with a helpful message when the invocation is ambiguous or
+    under-specified.
+    """
+    file_text: str | None = None
+    if intent_file is not None:
+        try:
+            file_text = Path(intent_file).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"could not read --intent-file {intent_file}: {exc}") from exc
+        if not file_text:
+            raise ValueError(f"--intent-file {intent_file} is empty.")
+
+    if description is not None and file_text is not None:
+        raise ValueError("Pass a DESCRIPTION argument or --intent-file, not both.")
+
+    intent = description if description is not None else file_text
+
+    if auto and intent is not None:
+        raise ValueError(
+            "Pass a description OR --auto, not both. --auto curates the whole API; "
+            "a description curates the server you asked for."
+        )
+    if not auto and intent is None:
+        raise ValueError(
+            "Describe the MCP server you want as the DESCRIPTION argument, e.g.\n"
+            '    prompt-to-mcp plan spec.json "a server for support agents to '
+            'manage customers and refunds"\n'
+            "or pass --auto to curate the whole API automatically."
+        )
+    return intent
+
+
 @app.command()
 def plan(
     spec: str = typer.Argument(
         ..., help="Path to a local OpenAPI spec file, or an http(s) URL to one."
+    ),
+    description: str | None = typer.Argument(
+        None,
+        help=(
+            "Natural-language description of the MCP server you want. This drives "
+            "curation: the tool set is designed to serve THIS description. Omit it "
+            "and pass --auto to curate the whole API instead."
+        ),
+    ),
+    auto: bool = typer.Option(
+        False,
+        "--auto",
+        help="Automatically curate the whole API (no description needed).",
+    ),
+    intent_file: str | None = typer.Option(
+        None,
+        "--intent-file",
+        help="Read the server description from a file (for long descriptions).",
     ),
     output: str = typer.Option(
         "toolplan.yaml", "-o", "--output", help="Where to write the ToolPlan YAML."
@@ -197,7 +255,17 @@ def plan(
         help="Comma-separated cluster names to scope curation to (e.g. pets,store).",
     ),
 ) -> None:
-    """Curate SPEC into an editable ToolPlan via an LLM pass."""
+    """Curate SPEC into an editable ToolPlan via an LLM pass.
+
+    Describe the server you want as the DESCRIPTION argument (prompt-first mode),
+    or pass --auto to curate the whole API automatically.
+    """
+    try:
+        intent = _resolve_intent(description=description, intent_file=intent_file, auto=auto)
+    except ValueError as exc:
+        console.print(f"[bold red]Error:[/bold red] {exc}")
+        raise typer.Exit(code=2) from exc
+
     try:
         config = resolve_config(
             provider=provider, model=model, base_url=base_url, api_protocol=api_protocol
@@ -217,12 +285,15 @@ def plan(
     clusters = [c.strip() for c in include_clusters.split(",") if c.strip()] if include_clusters else None
     source_url = spec if _is_url(spec) else None
 
+    mode = "auto (whole API)" if intent is None else "prompt-first"
     where = (
         f"[dim]provider={config.provider or config.protocol} model={config.model}"
         + (f" base_url={config.base_url}" if config.base_url else "")
-        + "[/dim]"
+        + f" mode={mode}[/dim]"
     )
     console.print(f"Curating [cyan]{spec}[/cyan] {where}")
+    if intent is not None:
+        console.print(f"[dim]Description: {intent}[/dim]")
 
     try:
         with console.status("Curating…", spinner="dots") as status:
@@ -232,6 +303,7 @@ def plan(
                 source_url=source_url,
                 max_tools=max_tools,
                 include_clusters=clusters,
+                intent=intent,
                 max_output_tokens=out_tokens,
                 on_progress=lambda msg: status.update(msg),
             )

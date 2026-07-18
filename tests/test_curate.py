@@ -71,6 +71,27 @@ def test_plan_spec_single_pass(make_fake_client):
     assert "JSON Schema" in client.calls[0]["user"]
 
 
+def test_intent_reaches_system_prompt(make_fake_client):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client([_valid_json()])
+    plan_spec(spec, client, intent="a server for managing pet orders")
+
+    system = client.calls[0]["system"]
+    assert "USER INTENT" in system
+    assert "a server for managing pet orders" in system
+    assert "%%USER_INTENT%%" not in system  # marker fully expanded
+
+
+def test_no_intent_leaves_prompt_unchanged(make_fake_client):
+    spec = load_spec(FIXTURE)
+    client = make_fake_client([_valid_json()])
+    plan_spec(spec, client)  # auto mode
+
+    system = client.calls[0]["system"]
+    assert "USER INTENT" not in system
+    assert "%%USER_INTENT%%" not in system  # marker line dropped cleanly
+
+
 def test_default_output_budget_reaches_call(make_fake_client):
     spec = load_spec(FIXTURE)
     client = make_fake_client([_valid_json()])

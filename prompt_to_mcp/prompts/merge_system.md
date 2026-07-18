@@ -12,4 +12,5 @@ Rules:
 7. Only reference endpoints (METHOD + path) that appeared in the candidate proposals — never invent new ones.
 8. DISPATCH — any final tool with MORE THAN ONE endpoint MUST include a `dispatch` block. Use `mode: select` (a required `selector` param plus a `routes` map of selector-value -> endpoint) when one param picks exactly one endpoint per call; the selector param is NOT sent to the API. Use `mode: aggregate` to call ALL endpoints and merge. Single-endpoint tools MUST NOT include dispatch. Every route endpoint must be one of the tool's `endpoints`. Carry dispatch blocks across from candidates when you consolidate them.
 
+%%USER_INTENT%%
 Output STRICT JSON conforming to the provided JSON Schema. No prose, no markdown fences.

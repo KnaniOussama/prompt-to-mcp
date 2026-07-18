@@ -16,14 +16,19 @@ tool leaves curation as manual work. Nobody measures the result.
 ## 2. Product surface (CLI)
 
 ```
-prompt-to-mcp inspect <spec>              # parse spec, print damage report for naive conversion
-prompt-to-mcp plan <spec> -o toolplan.yaml   # LLM curation pass -> editable ToolPlan
-prompt-to-mcp build toolplan.yaml -o server/ # deterministic codegen -> FastMCP server package
-prompt-to-mcp eval <spec> --plan toolplan.yaml  # run scenarios vs naive + distilled, emit report
+prompt-to-mcp inspect <spec>                       # parse spec, print damage report for naive conversion
+prompt-to-mcp plan <spec> "<description>" -o toolplan.yaml  # curate for THIS description -> editable ToolPlan
+prompt-to-mcp plan <spec> --auto -o toolplan.yaml  # curate the whole API automatically
+prompt-to-mcp build toolplan.yaml -o server/       # deterministic codegen -> FastMCP server package
+prompt-to-mcp eval <spec> --server-dir server/     # run scenarios vs naive + distilled, emit report
 ```
 
-Design principle: **every LLM output is an editable artifact, never a black box.**
-The user can hand-edit `toolplan.yaml` and rebuild without re-running the LLM.
+The primary mode is prompt-first: the user describes the MCP server they want in
+natural language, and curation designs the tool set to serve that description.
+`--auto` curates the whole API instead (the original default). Either way, the
+same design principle holds: **every LLM output is an editable artifact, never a
+black box.** The user can hand-edit `toolplan.yaml` and rebuild without re-running
+the LLM.
 
 ## 3. Pipeline architecture
 

@@ -65,6 +65,34 @@ def _load_prompt(name: str) -> str:
     )
 
 
+def _intent_block(intent: str | None) -> str:
+    """The `%%USER_INTENT%%` expansion for the system prompts.
+
+    Empty when no intent is given (auto mode), so the prompt text is unchanged.
+    When present, it tells the model to design the tool set for THIS description.
+    """
+    if not intent or not intent.strip():
+        return ""
+    return (
+        "USER INTENT (highest priority)\n"
+        "The user described the MCP server they want:\n"
+        '"""\n'
+        f"{intent.strip()}\n"
+        '"""\n'
+        "Design the tool set to serve THIS description. Prefer the described "
+        "capabilities over general API coverage: cover what the description asks "
+        "for well, and leave out endpoints unrelated to it. You must still respect "
+        "the max-tools limit, the output JSON Schema, endpoint validity (every "
+        "endpoint must appear verbatim in the digest), and correct read_only "
+        "marking on mutating tools.\n"
+    )
+
+
+def _apply_intent(system: str, intent: str | None) -> str:
+    """Replace the `%%USER_INTENT%%` marker line with the intent block (or drop it)."""
+    return system.replace("%%USER_INTENT%%\n", _intent_block(intent))
+
+
 def _strip_fences(text: str) -> str:
     """Defensively strip a leading/trailing markdown code fence."""
     stripped = text.strip()
@@ -221,12 +249,18 @@ def plan_spec(
     source_url: str | None = None,
     max_tools: int = 12,
     include_clusters: list[str] | None = None,
+    intent: str | None = None,
     char_budget: int = DIGEST_CHAR_BUDGET,
     max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     on_progress: ProgressFn | None = None,
     dump_dir: str | Path | None = None,
 ) -> ToolPlan:
-    """Curate `spec` into a validated ToolPlan using `client`."""
+    """Curate `spec` into a validated ToolPlan using `client`.
+
+    When `intent` is given (a natural-language description of the wanted server),
+    it drives curation: the tool set is designed to serve that description. When
+    it is None (auto mode), the whole API is curated with the prompts unchanged.
+    """
     progress = on_progress or (lambda _msg: None)
     dumps = Path(dump_dir) if dump_dir else Path.cwd()
 
@@ -246,12 +280,13 @@ def plan_spec(
     if digest.fits(char_budget):
         progress("Curating (single pass)…")
         tools = _curate_single(
-            client, overview, schema, digest, max_tools, spec, dumps, max_output_tokens
+            client, overview, schema, digest, max_tools, spec, dumps,
+            max_output_tokens, intent,
         )
     else:
         tools = _curate_map_reduce(
             client, overview, schema, digest, max_tools, spec, dumps, progress,
-            char_budget, max_output_tokens,
+            char_budget, max_output_tokens, intent,
         )
 
     auth = infer_auth(spec, slug)
@@ -272,8 +307,11 @@ def _curate_single(
     spec: dict[str, Any],
     dumps: Path,
     max_output_tokens: int,
+    intent: str | None = None,
 ) -> list[Tool]:
-    system = _load_prompt("curate_system.md").replace("%%MAX_TOOLS%%", str(max_tools))
+    system = _apply_intent(
+        _load_prompt("curate_system.md").replace("%%MAX_TOOLS%%", str(max_tools)), intent
+    )
     user = (
         _load_prompt("curate_user.md")
         .replace("%%SCHEMA%%", schema)
@@ -303,9 +341,10 @@ def _curate_map_reduce(
     progress: ProgressFn,
     char_budget: int,
     max_output_tokens: int,
+    intent: str | None = None,
 ) -> list[Tool]:
     chunks = digest.chunks(char_budget)
-    propose_system = _load_prompt("propose_system.md")
+    propose_system = _apply_intent(_load_prompt("propose_system.md"), intent)
     propose_user_tmpl = _load_prompt("propose_user.md")
 
     candidates: list[Tool] = []
@@ -344,10 +383,11 @@ def _curate_map_reduce(
         candidates_text = _condense_candidates(candidates)
         fidelity_note = FIDELITY_CONDENSED
 
-    merge_system = (
+    merge_system = _apply_intent(
         _load_prompt("merge_system.md")
         .replace("%%MAX_TOOLS%%", str(max_tools))
-        .replace("%%CANDIDATE_FIDELITY%%", fidelity_note)
+        .replace("%%CANDIDATE_FIDELITY%%", fidelity_note),
+        intent,
     )
     merge_user = (
         _load_prompt("merge_user.md")
