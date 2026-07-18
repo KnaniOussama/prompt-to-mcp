@@ -1,0 +1,170 @@
+openapi: 3.0.3
+info:
+  title: Petstore
+  version: "1.0.0"
+  description: A compact sample API for testing mcp-distill.
+servers:
+  - url: https://petstore.example.com/v1
+tags:
+  - name: pets
+  - name: store
+paths:
+  /pets:
+    get:
+      operationId: listPets
+      tags: [pets]
+      summary: List all pets
+      description: Returns all pets, optionally filtered by tag.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: tag
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A paged array of pets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PetList"
+    post:
+      operationId: createPet
+      tags: [pets]
+      summary: Create a pet
+      description: Creates a new pet in the store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPet"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pet"
+  /pets/{petId}:
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getPet
+      tags: [pets]
+      summary: Get a pet by id
+      description: Returns a single pet.
+      responses:
+        "200":
+          description: A pet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pet"
+    delete:
+      operationId: deletePet
+      tags: [pets]
+      summary: Delete a pet
+      description: Deletes a pet by id.
+      deprecated: true
+      responses:
+        "204":
+          description: Deleted
+  /pets/{petId}/orders:
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listOrdersForPet
+      tags: [store]
+      summary: List orders for a pet
+      description: Returns paginated orders placed for a given pet.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: per_page
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: A paged array of orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+  /store/inventory:
+    get:
+      operationId: getInventory
+      tags: [store]
+      summary: Get store inventory
+      description: Returns a map of status codes to quantities.
+      responses:
+        "200":
+          description: Inventory map
+components:
+  securitySchemes:
+    apiKeyAuth:
+      type: apiKey
+      name: X-API-Key
+      in: header
+    petstoreAuth:
+      type: oauth2
+      flows:
+        implicit:
+          authorizationUrl: https://petstore.example.com/oauth/authorize
+          scopes:
+            read:pets: read your pets
+            write:pets: modify pets in your account
+  schemas:
+    Pet:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        tag:
+          type: string
+    NewPet:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        tag:
+          type: string
+    PetList:
+      type: array
+      items:
+        $ref: "#/components/schemas/Pet"
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+        petId:
+          type: string
+        quantity:
+          type: integer
+    OrderList:
+      type: array
+      items:
+        $ref: "#/components/schemas/Order"
