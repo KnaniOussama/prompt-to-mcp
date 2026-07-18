@@ -415,6 +415,16 @@ def eval_cmd(
     max_output_tokens: int | None = typer.Option(
         None, "--max-output-tokens", help="Max output tokens per agent turn (default 4096)."
     ),
+    model_context: int | None = typer.Option(
+        None,
+        "--model-context",
+        help=(
+            "Model context window in tokens. When set, any server whose tool "
+            "definitions exceed it is refused up front — all its trials are "
+            "recorded as provider_error rather than run into a silent truncation. "
+            "Default: no check."
+        ),
+    ),
     pace: float = typer.Option(
         0.0,
         "--pace",
@@ -482,6 +492,7 @@ def eval_cmd(
         naive_max_tools=naive_max_tools,
         max_output_tokens=out_tokens,
         pace=pace,
+        model_context=model_context,
     )
 
     total = len(scenario_list) * trials * (2 if only == "both" else 1)

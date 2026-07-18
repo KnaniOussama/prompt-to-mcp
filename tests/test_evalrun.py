@@ -13,6 +13,7 @@ from mcp_distill.evalrun import (
     HarnessError,
     ProviderError,
     chat_with_backoff,
+    context_guard_message,
     is_rate_limit_error,
     neutral_tools,
     parse_retry_delay,
@@ -367,6 +368,79 @@ def test_non_429_error_is_immediate_no_retry():
     assert "context length exceeded" in str(ei.value)
     assert llm.calls == 1  # no retry
     assert slept == []  # never waited
+
+
+# --- pre-flight context guard ----------------------------------------------
+
+
+def test_context_guard_fires_when_tools_exceed_context():
+    # The naive GitHub case: tool defs far larger than the model window.
+    msg = context_guard_message(414_263, 32_768)
+    assert msg is not None
+    # Message names BOTH the offending size and the limit, and says it won't run.
+    assert "414,263" in msg
+    assert "32,768" in msg
+    assert "not run" in msg
+
+
+def test_context_guard_does_not_fire_when_within_context():
+    # The distilled GitHub case: ~1,758 tokens comfortably fits 32k.
+    assert context_guard_message(1_758, 32_768) is None
+    # Exactly at the limit is allowed (<= is fine).
+    assert context_guard_message(32_768, 32_768) is None
+
+
+def test_context_guard_disabled_when_no_context_given():
+    # model_context=None means the guard is off — never fires, even for huge servers.
+    assert context_guard_message(414_263, None) is None
+
+
+def test_context_guard_records_provider_error_rows(tmp_path, monkeypatch):
+    # End-to-end through run_eval: a distilled server that overflows the given
+    # context is refused up front — every trial is a provider_error, and the LLM
+    # is NEVER called (guard is pre-flight).
+    from mcp_distill import evalrun
+    from mcp_distill.evalrun import EvalConfig, run_eval
+
+    built = BuiltServer(label="distilled", mcp=tiny_server())
+
+    def fake_load_generated(server_dir):
+        return object(), object(), (lambda: None)
+
+    def fake_build_distilled(server_module):
+        return built
+
+    def fake_measure_tools(bs):
+        bs.tool_count = 1
+        bs.tool_def_tokens = 500_000  # pretend it's enormous
+
+    class ExplodingLLM:
+        model = "should-never-be-called"
+
+        def chat(self, **kwargs):
+            raise AssertionError("LLM must not be called when the guard fires")
+
+        def complete(self, **kwargs):
+            raise AssertionError("judge must not be called when the guard fires")
+
+    monkeypatch.setattr(evalrun, "load_generated", fake_load_generated)
+    monkeypatch.setattr(evalrun, "build_distilled", fake_build_distilled)
+    monkeypatch.setattr(evalrun, "measure_tools", fake_measure_tools)
+    monkeypatch.setattr(evalrun, "auth_from_api_client", lambda *a, **k: evalrun.AuthInfo())
+
+    config = EvalConfig(
+        spec={"servers": [{"url": "https://example.test"}]},
+        server_dir=str(tmp_path / "server"),
+        scenarios=[_scenario([Check(kind="contains", value="Python")])],
+        trials=2,
+        only="distilled",
+        model_context=32_768,
+    )
+    payload = run_eval(config, ExplodingLLM(), tmp_path / "run")
+    rows = payload["results"]
+    assert len(rows) == 2  # one per trial
+    assert all(r["outcome"] == "provider_error" for r in rows)
+    assert all("silently truncate" in r["error"] for r in rows)
 
 
 def test_neutral_tools_shape():

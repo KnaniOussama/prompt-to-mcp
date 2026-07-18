@@ -244,6 +244,33 @@ def estimate_tokens(obj: Any) -> int:
     return math.ceil(len(text) / 4)
 
 
+# --- pre-flight context guard -----------------------------------------------
+#
+# Some providers (Ollama, notably) SILENTLY TRUNCATE a prompt that overflows the
+# model's context window instead of raising — so a server whose tool definitions
+# alone dwarf the context (the naive GitHub server is ~414k tokens) would produce
+# a dishonest, garbage run rather than a clean rejection. When the caller tells us
+# the model's context size, we refuse to run such a server and record every one of
+# its trials as an honest ``provider_error`` instead.
+
+
+def context_guard_message(tool_def_tokens: int, model_context: int | None) -> str | None:
+    """Return a ``provider_error`` message if a server's tool definitions would
+    overflow ``model_context`` (and thus be silently truncated), else None.
+
+    ``model_context`` is None when the guard is disabled — then this always
+    returns None and every server runs regardless of size.
+    """
+    if model_context is None:
+        return None
+    if tool_def_tokens <= model_context:
+        return None
+    return (
+        f"tool definitions (~{tool_def_tokens:,} tok) exceed model context "
+        f"({model_context:,} tok); provider would silently truncate — not run"
+    )
+
+
 # --- tool conversion --------------------------------------------------------
 
 
@@ -650,6 +677,7 @@ class EvalConfig:
     max_output_tokens: int = 4096
     pace: float = 0.0  # courtesy delay (s) between chat calls — free-tier survival
     backoff: BackoffPolicy | None = None  # None → default 429 retry schedule
+    model_context: int | None = None  # tokens; None → no pre-flight context guard
 
 
 def run_eval(
@@ -716,12 +744,35 @@ def run_eval(
             }
 
         order = [lbl for lbl in ("naive", "distilled") if lbl in built]
+        # Pre-flight context guard: a server whose tool definitions overflow the
+        # model context is refused up front (all its trials become provider_error)
+        # rather than run into a silent truncation.
+        guarded: dict[str, str] = {}
+        for label in order:
+            msg = context_guard_message(built[label].tool_def_tokens, config.model_context)
+            if msg is not None:
+                guarded[label] = msg
         first_trial = True
         for scenario in config.scenarios:
             for label in order:
                 bs = built[label]
                 cap = config.naive_max_tools if label == "naive" else None
                 for trial in range(config.trials):
+                    if label in guarded:
+                        progress(
+                            f"{scenario.id} · {label} · trial {trial + 1}/{config.trials} "
+                            "(skipped: context guard)"
+                        )
+                        results.append(
+                            TrialResult(
+                                scenario_id=scenario.id,
+                                server=label,
+                                trial=trial,
+                                outcome="provider_error",
+                                error=guarded[label],
+                            ).to_dict()
+                        )
+                        continue
                     # Space consecutive trials too, so a run of short (1-call)
                     # trials doesn't burst past a free tier's per-minute limit.
                     if config.pace > 0 and not first_trial:
