@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from mcp_distill.evalreport import context_cost_line, render_report, write_run
+from prompt_to_mcp.evalreport import context_cost_line, render_report, write_run
 
 PAYLOAD = {
     "spec_base_url": "https://api.github.com",
@@ -67,7 +67,7 @@ def test_context_cost_line_ratio():
 
 def test_render_report_structure():
     md = render_report(PAYLOAD)
-    assert "# mcp-distill eval report" in md
+    assert "# prompt-to-mcp eval report" in md
     assert "gemini-3.5-flash" in md
     assert "## Context cost" in md
     assert "## Per-scenario results" in md
@@ -92,4 +92,4 @@ def test_write_run_creates_files(tmp_path):
     assert results_path.exists() and report_path.exists()
     loaded = json.loads(results_path.read_text(encoding="utf-8"))
     assert loaded["model"] == "gemini-3.5-flash"
-    assert "# mcp-distill eval report" in report_path.read_text(encoding="utf-8")
+    assert "# prompt-to-mcp eval report" in report_path.read_text(encoding="utf-8")

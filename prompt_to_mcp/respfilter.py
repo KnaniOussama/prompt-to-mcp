@@ -2,7 +2,7 @@
 
 This is the canonical implementation. `emit` ships a byte-identical standalone
 copy (`filters.py`) into every generated server so the output has NO runtime
-dependency on mcp_distill; `tests/test_respfilter.py` asserts the two agree.
+dependency on prompt_to_mcp; `tests/test_respfilter.py` asserts the two agree.
 
 Semantics (see DESIGN):
 - Fields are dot-paths: ``owner.login``, ``items.name``, ``total_count``.

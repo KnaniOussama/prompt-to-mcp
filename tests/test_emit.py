@@ -11,9 +11,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mcp_distill.emit import EmitError, emit_server
-from mcp_distill.ingest import load_spec
-from mcp_distill.toolplan import Tool, ToolPlan, infer_auth
+from prompt_to_mcp.emit import EmitError, emit_server
+from prompt_to_mcp.ingest import load_spec
+from prompt_to_mcp.toolplan import Tool, ToolPlan, infer_auth
 
 FIXTURE = "tests/fixtures/petstore.yaml"
 

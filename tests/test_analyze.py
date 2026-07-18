@@ -1,6 +1,6 @@
 import math
 
-from mcp_distill.analyze import (
+from prompt_to_mcp.analyze import (
     analyze_spec,
     cluster_by_path_segment,
     cluster_by_tag,
@@ -10,7 +10,7 @@ from mcp_distill.analyze import (
     estimate_total_tokens,
     iter_operations,
 )
-from mcp_distill.ingest import load_spec
+from prompt_to_mcp.ingest import load_spec
 
 FIXTURE = "tests/fixtures/petstore.yaml"
 

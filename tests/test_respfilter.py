@@ -1,6 +1,6 @@
 """Response-filter semantics: the full matrix."""
 
-from mcp_distill.respfilter import apply_filter
+from prompt_to_mcp.respfilter import apply_filter
 
 
 def test_flat_scalar_fields():
@@ -93,7 +93,7 @@ def test_generated_filter_matches_canonical():
     """The template copy shipped into servers must behave identically."""
     from pathlib import Path
 
-    src = Path("mcp_distill/templates/filters.py.j2").read_text(encoding="utf-8")
+    src = Path("prompt_to_mcp/templates/filters.py.j2").read_text(encoding="utf-8")
     ns: dict = {}
     exec(compile(src, "filters.py", "exec"), ns)  # noqa: S102 - trusted template
     gen_apply = ns["apply_filter"]

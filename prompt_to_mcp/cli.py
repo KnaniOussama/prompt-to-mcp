@@ -1,4 +1,4 @@
-"""mcp-distill CLI. Rendering only; all parsing/analysis lives in ingest.py / analyze.py."""
+"""prompt-to-mcp CLI. Rendering only; all parsing/analysis lives in ingest.py / analyze.py."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from mcp_distill.analyze import SpecReport, analyze_spec
-from mcp_distill.curate import CurationError, plan_spec
-from mcp_distill.emit import EmitError, EmitResult, emit_server
-from mcp_distill.evalreport import context_cost_line, write_run
-from mcp_distill.evalrun import EvalConfig, HarnessError, run_eval
-from mcp_distill.evalspec import EvalSpecError, load_scenarios
-from mcp_distill.ingest import RefResolutionError, SpecLoadError, load_spec
-from mcp_distill.llm import (
+from prompt_to_mcp.analyze import SpecReport, analyze_spec
+from prompt_to_mcp.curate import CurationError, plan_spec
+from prompt_to_mcp.emit import EmitError, EmitResult, emit_server
+from prompt_to_mcp.evalreport import context_cost_line, write_run
+from prompt_to_mcp.evalrun import EvalConfig, HarnessError, run_eval
+from prompt_to_mcp.evalspec import EvalSpecError, load_scenarios
+from prompt_to_mcp.ingest import RefResolutionError, SpecLoadError, load_spec
+from prompt_to_mcp.llm import (
     ENV_API_KEY,
     ENV_API_PROTOCOL,
     ENV_BASE_URL,
@@ -27,7 +27,7 @@ from mcp_distill.llm import (
     resolve_config,
     resolve_max_output_tokens,
 )
-from mcp_distill.toolplan import (
+from prompt_to_mcp.toolplan import (
     ToolPlan,
     ToolPlanError,
     assert_valid_against_spec,
@@ -57,7 +57,7 @@ def _load_spec_forgiving(spec: str) -> dict:
 
 @app.callback()
 def main() -> None:
-    """mcp-distill: turn any OpenAPI spec into a curated MCP server."""
+    """prompt-to-mcp: turn any OpenAPI spec into a curated MCP server."""
 
 
 def _render_report(report: SpecReport, spec: str) -> None:
@@ -187,7 +187,7 @@ def plan(
         "--max-output-tokens",
         help=(
             "Max output tokens per LLM call (default 32768; or "
-            "MCP_DISTILL_MAX_OUTPUT_TOKENS). Reasoning models count their hidden "
+            "P2M_MAX_OUTPUT_TOKENS). Reasoning models count their hidden "
             "thinking tokens against this budget, so keep it generous."
         ),
     ),
@@ -266,7 +266,7 @@ def _render_plan_summary(plan_obj: ToolPlan, output: str) -> None:
     console.print(f"\n[green]Wrote[/green] {output}")
     console.print(
         f"[dim]Edit {output} freely, then run "
-        f"`mcp-distill build {output} --spec <spec> -o <dir>`.[/dim]"
+        f"`prompt-to-mcp build {output} --spec <spec> -o <dir>`.[/dim]"
     )
 
 

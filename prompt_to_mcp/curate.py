@@ -15,10 +15,10 @@ from typing import Any, Callable
 
 from pydantic import ValidationError
 
-from mcp_distill.analyze import extract_security_schemes
-from mcp_distill.digest import DIGEST_CHAR_BUDGET, Digest, build_digest
-from mcp_distill.llm import DEFAULT_MAX_OUTPUT_TOKENS, LLMClient
-from mcp_distill.toolplan import (
+from prompt_to_mcp.analyze import extract_security_schemes
+from prompt_to_mcp.digest import DIGEST_CHAR_BUDGET, Digest, build_digest
+from prompt_to_mcp.llm import DEFAULT_MAX_OUTPUT_TOKENS, LLMClient
+from prompt_to_mcp.toolplan import (
     SpecSource,
     Tool,
     ToolList,
@@ -61,7 +61,7 @@ class CurationError(RuntimeError):
 
 def _load_prompt(name: str) -> str:
     return (
-        resources.files("mcp_distill").joinpath("prompts", name).read_text(encoding="utf-8")
+        resources.files("prompt_to_mcp").joinpath("prompts", name).read_text(encoding="utf-8")
     )
 
 
@@ -183,7 +183,7 @@ def _call_and_validate(
             continue
 
     dump_dir.mkdir(parents=True, exist_ok=True)
-    dump_path = dump_dir / f"mcp-distill-{label}-last-response-{int(time.time())}.txt"
+    dump_path = dump_dir / f"prompt-to-mcp-{label}-last-response-{int(time.time())}.txt"
     dump_path.write_text(last_raw, encoding="utf-8")
     raise CurationError(
         f"Curation step '{label}' failed after {MAX_ATTEMPTS} attempts. "
@@ -257,7 +257,7 @@ def plan_spec(
     auth = infer_auth(spec, slug)
     plan = ToolPlan(api=slug, source=source, auth=auth, tools=tools)
     # Defensive re-check; the validator already enforced this.
-    from mcp_distill.toolplan import assert_valid_against_spec
+    from prompt_to_mcp.toolplan import assert_valid_against_spec
 
     assert_valid_against_spec(plan, spec)
     return plan

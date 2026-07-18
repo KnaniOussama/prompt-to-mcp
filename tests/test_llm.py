@@ -1,6 +1,6 @@
 import pytest
 
-from mcp_distill.llm import (
+from prompt_to_mcp.llm import (
     DEFAULT_MAX_OUTPUT_TOKENS,
     ENV_API_KEY,
     ENV_API_PROTOCOL,
@@ -85,9 +85,64 @@ def test_api_key_fallback_chain():
     assert cfg.api_key == "fallback"
     cfg2 = _cfg(
         provider="anthropic",
-        env={"MCP_DISTILL_API_KEY": "primary", "ANTHROPIC_API_KEY": "secondary"},
+        env={"P2M_API_KEY": "primary", "ANTHROPIC_API_KEY": "secondary"},
     )
     assert cfg2.api_key == "primary"
+
+
+# --- new P2M_* names, legacy MCP_DISTILL_* fallbacks, and their precedence ---
+
+
+def test_new_p2m_env_names():
+    cfg = _cfg(
+        provider="anthropic",
+        env={"P2M_MODEL": "p2m-model", "P2M_API_KEY": "p2m-key"},
+    )
+    assert cfg.model == "p2m-model"
+    assert cfg.api_key == "p2m-key"
+
+
+def test_legacy_mcp_distill_env_fallback():
+    """The old .env names keep working when no P2M_* name is present."""
+    cfg = _cfg(
+        provider="anthropic",
+        env={"MCP_DISTILL_MODEL": "legacy-model", "MCP_DISTILL_API_KEY": "legacy-key"},
+    )
+    assert cfg.model == "legacy-model"
+    assert cfg.api_key == "legacy-key"
+
+
+def test_p2m_name_beats_legacy_name():
+    cfg = _cfg(
+        provider="anthropic",
+        env={
+            "P2M_MODEL": "new-model",
+            "MCP_DISTILL_MODEL": "old-model",
+            "P2M_API_KEY": "new-key",
+            "MCP_DISTILL_API_KEY": "old-key",
+        },
+    )
+    assert cfg.model == "new-model"
+    assert cfg.api_key == "new-key"
+
+
+def test_max_output_tokens_legacy_env_fallback():
+    assert (
+        resolve_max_output_tokens(
+            env={"MCP_DISTILL_MAX_OUTPUT_TOKENS": "7000"}, load_dotenv_file=False
+        )
+        == 7000
+    )
+
+
+def test_max_output_tokens_new_name_beats_legacy():
+    assert (
+        resolve_max_output_tokens(
+            env={"P2M_MAX_OUTPUT_TOKENS": "9000", "MCP_DISTILL_MAX_OUTPUT_TOKENS": "7000"},
+            load_dotenv_file=False,
+        )
+        == 9000
+    )
 
 
 # --- custom base_url --------------------------------------------------------

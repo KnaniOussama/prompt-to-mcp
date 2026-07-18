@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from mcp_distill.analyze import (
+from prompt_to_mcp.analyze import (
     Operation,
     cluster_by_path_segment,
     has_any_tags,

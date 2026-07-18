@@ -41,8 +41,8 @@ from typing import Any, Callable
 import httpx
 from fastmcp import Client, FastMCP
 
-from mcp_distill.evalspec import Scenario, evaluate_success, make_llm_judge
-from mcp_distill.llm import ChatResponse, ChatTurn
+from prompt_to_mcp.evalspec import Scenario, evaluate_success, make_llm_judge
+from prompt_to_mcp.llm import ChatResponse, ChatTurn
 
 # Fixed, neutral system prompt, identical for both servers so the tool surface
 # is the ONLY variable in the experiment.

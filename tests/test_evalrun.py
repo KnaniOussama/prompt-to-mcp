@@ -7,7 +7,7 @@ import json
 import pytest
 from fastmcp import FastMCP
 
-from mcp_distill.evalrun import (
+from prompt_to_mcp.evalrun import (
     BackoffPolicy,
     BuiltServer,
     HarnessError,
@@ -19,8 +19,8 @@ from mcp_distill.evalrun import (
     parse_retry_delay,
     run_trial,
 )
-from mcp_distill.evalspec import Check, Scenario, Success
-from mcp_distill.llm import ChatResponse, ToolCallRequest
+from prompt_to_mcp.evalspec import Check, Scenario, Success
+from prompt_to_mcp.llm import ChatResponse, ToolCallRequest
 
 
 # --- fakes ------------------------------------------------------------------
@@ -343,7 +343,7 @@ class _ScriptedCompleteLLM:
 
 
 def test_complete_backoff_retries_then_succeeds():
-    from mcp_distill.evalrun import complete_with_backoff
+    from prompt_to_mcp.evalrun import complete_with_backoff
 
     llm = _ScriptedCompleteLLM(
         [RuntimeError("Error code: 429"), '{"pass": true, "reason": "ok"}']
@@ -399,8 +399,8 @@ def test_context_guard_records_provider_error_rows(tmp_path, monkeypatch):
     # End-to-end through run_eval: a distilled server that overflows the given
     # context is refused up front: every trial is a provider_error, and the LLM
     # is NEVER called (guard is pre-flight).
-    from mcp_distill import evalrun
-    from mcp_distill.evalrun import EvalConfig, run_eval
+    from prompt_to_mcp import evalrun
+    from prompt_to_mcp.evalrun import EvalConfig, run_eval
 
     built = BuiltServer(label="distilled", mcp=tiny_server())
 

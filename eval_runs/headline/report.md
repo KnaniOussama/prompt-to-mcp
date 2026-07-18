@@ -1,4 +1,4 @@
-# mcp-distill eval report
+# prompt-to-mcp eval report
 
 - Model: `qwen2.5:7b`
 - Server dir: `generated/github`

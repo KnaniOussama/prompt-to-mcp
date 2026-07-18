@@ -24,18 +24,30 @@ from dotenv import dotenv_values
 
 # --- environment variable names --------------------------------------------
 
-ENV_API_KEY = "MCP_DISTILL_API_KEY"
-ENV_MODEL = "MCP_DISTILL_MODEL"
-ENV_BASE_URL = "MCP_DISTILL_BASE_URL"
-ENV_API_PROTOCOL = "MCP_DISTILL_API_PROTOCOL"
-ENV_MAX_OUTPUT_TOKENS = "MCP_DISTILL_MAX_OUTPUT_TOKENS"
+ENV_API_KEY = "P2M_API_KEY"
+ENV_MODEL = "P2M_MODEL"
+ENV_BASE_URL = "P2M_BASE_URL"
+ENV_API_PROTOCOL = "P2M_API_PROTOCOL"
+ENV_MAX_OUTPUT_TOKENS = "P2M_MAX_OUTPUT_TOKENS"
+
+# Legacy env var names from the mcp-distill era, still accepted as silent
+# fallbacks so existing .env files keep working. New P2M_* names win over these;
+# docs mention only the new names. Resolution order for each setting is:
+# CLI flag > P2M_* > MCP_DISTILL_* > (for the key) ANTHROPIC/OPENAI fallbacks.
+LEGACY_ENV = {
+    ENV_API_KEY: "MCP_DISTILL_API_KEY",
+    ENV_MODEL: "MCP_DISTILL_MODEL",
+    ENV_BASE_URL: "MCP_DISTILL_BASE_URL",
+    ENV_API_PROTOCOL: "MCP_DISTILL_API_PROTOCOL",
+    ENV_MAX_OUTPUT_TOKENS: "MCP_DISTILL_MAX_OUTPUT_TOKENS",
+}
 
 # Some OpenAI-compatible gateways (e.g. Gemini's) count a model's hidden
 # reasoning tokens against this same budget, so a small cap can leave almost no
 # room for the visible JSON. 32k keeps headroom for both.
 DEFAULT_MAX_OUTPUT_TOKENS = 32768
 
-# Fallback key names, tried in order after MCP_DISTILL_API_KEY.
+# Fallback key names, tried in order after P2M_API_KEY / MCP_DISTILL_API_KEY.
 #
 # These fallbacks are protocol-agnostic: an OpenAI-protocol run will pick up an
 # ANTHROPIC_API_KEY (or vice versa) when that is the only key present. We do not
@@ -43,6 +55,16 @@ DEFAULT_MAX_OUTPUT_TOKENS = 32768
 # OpenAI-compat client at non-OpenAI gateways. If the key is wrong, the
 # provider's own 401 is a clearer signal than second-guessing its origin.
 FALLBACK_KEY_ENV = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+
+
+def _env_value(env: Mapping[str, str], name: str) -> str | None:
+    """Read a setting by its new P2M_* name, falling back to the legacy name."""
+    if env.get(name):
+        return env[name]
+    legacy = LEGACY_ENV.get(name)
+    if legacy and env.get(legacy):
+        return env[legacy]
+    return None
 
 PROTOCOLS = ("anthropic", "openai")
 
@@ -343,8 +365,9 @@ def _load_layered_env(
 
 
 def _resolve_api_key(env: Mapping[str, str]) -> str | None:
-    if env.get(ENV_API_KEY):
-        return env[ENV_API_KEY]
+    key = _env_value(env, ENV_API_KEY)
+    if key:
+        return key
     for name in FALLBACK_KEY_ENV:
         if env.get(name):
             return env[name]
@@ -378,9 +401,9 @@ def resolve_config(
             )
         preset = PRESETS[provider]
 
-    protocol = api_protocol or merged.get(ENV_API_PROTOCOL) or (preset.protocol if preset else None)
-    resolved_base_url = base_url or merged.get(ENV_BASE_URL) or (preset.base_url if preset else None)
-    resolved_model = model or merged.get(ENV_MODEL) or (preset.default_model if preset else None)
+    protocol = api_protocol or _env_value(merged, ENV_API_PROTOCOL) or (preset.protocol if preset else None)
+    resolved_base_url = base_url or _env_value(merged, ENV_BASE_URL) or (preset.base_url if preset else None)
+    resolved_model = model or _env_value(merged, ENV_MODEL) or (preset.default_model if preset else None)
     api_key = _resolve_api_key(merged)
 
     # Protocol resolution / defaulting.
@@ -435,11 +458,11 @@ def resolve_max_output_tokens(
     load_dotenv_file: bool = True,
     dotenv_dir: str | Path | None = None,
 ) -> int:
-    """--max-output-tokens flag > MCP_DISTILL_MAX_OUTPUT_TOKENS > default."""
+    """--max-output-tokens flag > P2M_MAX_OUTPUT_TOKENS (or legacy) > default."""
     if flag is not None:
         return flag
     merged = _load_layered_env(env, load_dotenv_file=load_dotenv_file, dotenv_dir=dotenv_dir)
-    raw = merged.get(ENV_MAX_OUTPUT_TOKENS)
+    raw = _env_value(merged, ENV_MAX_OUTPUT_TOKENS)
     if raw:
         try:
             return int(raw)

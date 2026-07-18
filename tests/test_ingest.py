@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from mcp_distill.ingest import RefResolutionError, SpecLoadError, load_spec
+from prompt_to_mcp.ingest import RefResolutionError, SpecLoadError, load_spec
 
 FIXTURE = "tests/fixtures/petstore.yaml"
 
@@ -50,7 +50,7 @@ def test_load_spec_without_ref_resolution_keeps_refs():
 
 
 def test_ref_resolution_error_carries_raw_spec(monkeypatch):
-    import mcp_distill.ingest as ingest_mod
+    import prompt_to_mcp.ingest as ingest_mod
 
     def boom(*args, **kwargs):
         raise RecursionError("simulated deep $ref cycle")

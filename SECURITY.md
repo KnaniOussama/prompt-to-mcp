@@ -14,7 +14,7 @@ before they are fixed.
 
 ## What to know before running it
 
-- mcp-distill never stores credentials. API keys are read from the environment or a
+- prompt-to-mcp never stores credentials. API keys are read from the environment or a
   local `.env` file, which is gitignored and must stay that way.
 - Generated servers read their API token from an environment variable at runtime. The
   token is never written to generated code or to disk.

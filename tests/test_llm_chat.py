@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace as NS
 
-from mcp_distill.llm import (
+from prompt_to_mcp.llm import (
     ChatTurn,
     ToolCallRequest,
     parse_anthropic_response,

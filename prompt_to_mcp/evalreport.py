@@ -74,7 +74,7 @@ def render_report(payload: dict[str, Any]) -> str:
     trials = payload.get("trials", 1)
 
     lines: list[str] = []
-    lines.append("# mcp-distill eval report")
+    lines.append("# prompt-to-mcp eval report")
     lines.append("")
     lines.append(f"- Model: `{payload.get('model')}`")
     lines.append(f"- Server dir: `{payload.get('server_dir')}`")

@@ -1,6 +1,6 @@
 from typer.testing import CliRunner
 
-from mcp_distill.cli import app
+from prompt_to_mcp.cli import app
 
 runner = CliRunner()
 

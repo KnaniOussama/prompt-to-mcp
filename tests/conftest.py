@@ -19,7 +19,7 @@ def _plain_cli_console():
     """
     from rich.console import Console
 
-    import mcp_distill.cli as cli
+    import prompt_to_mcp.cli as cli
 
     original = cli.console
     cli.console = Console(width=200, force_terminal=False, no_color=True)

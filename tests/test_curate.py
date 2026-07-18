@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from mcp_distill.curate import CurationError, plan_spec
-from mcp_distill.ingest import load_spec
-from mcp_distill.llm import DEFAULT_MAX_OUTPUT_TOKENS
+from prompt_to_mcp.curate import CurationError, plan_spec
+from prompt_to_mcp.ingest import load_spec
+from prompt_to_mcp.llm import DEFAULT_MAX_OUTPUT_TOKENS
 
 FIXTURE = "tests/fixtures/petstore.yaml"
 
@@ -259,7 +259,7 @@ def _candidate_with_detail(i):
 
 
 def test_map_reduce_full_fidelity_when_candidates_fit(make_fake_client):
-    from mcp_distill.digest import build_digest
+    from prompt_to_mcp.digest import build_digest
 
     # Op summaries are truncated to ~100 chars in the digest, so grow op COUNT
     # (not summary length) to push the digest past the budget.

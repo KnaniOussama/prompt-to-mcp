@@ -1,4 +1,4 @@
-# mcp-distill eval scenarios — GitHub, READ-ONLY tier.
+# prompt-to-mcp eval scenarios — GitHub, READ-ONLY tier.
 #
 # Every scenario keys success on facts that DO NOT drift (repo names, owners,
 # primary languages, branch names). Volatile live numbers (star counts, issue

@@ -1,6 +1,6 @@
-# mcp-distill — Design Document
+# prompt-to-mcp — Design Document
 
-> Working name: `mcp-distill`. Turn any OpenAPI spec into a **curated** MCP server —
+> Working name: `prompt-to-mcp`. Turn any OpenAPI spec into a **curated** MCP server —
 > few workflow-level tools instead of hundreds of endpoint clones — and **prove** it's
 > better with a built-in eval harness.
 
@@ -11,15 +11,15 @@ produces one tool per endpoint. For real APIs (GitHub: 600+ operations) this dro
 the agent in choices, bloats context with raw JSON, and fails tasks. Every existing
 tool leaves curation as manual work. Nobody measures the result.
 
-**mcp-distill** = the curation pass + the measurement, as a compiler.
+**prompt-to-mcp** = the curation pass + the measurement, as a compiler.
 
 ## 2. Product surface (CLI)
 
 ```
-mcp-distill inspect <spec>              # parse spec, print damage report for naive conversion
-mcp-distill plan <spec> -o toolplan.yaml   # LLM curation pass -> editable ToolPlan
-mcp-distill build toolplan.yaml -o server/ # deterministic codegen -> FastMCP server package
-mcp-distill eval <spec> --plan toolplan.yaml  # run scenarios vs naive + distilled, emit report
+prompt-to-mcp inspect <spec>              # parse spec, print damage report for naive conversion
+prompt-to-mcp plan <spec> -o toolplan.yaml   # LLM curation pass -> editable ToolPlan
+prompt-to-mcp build toolplan.yaml -o server/ # deterministic codegen -> FastMCP server package
+prompt-to-mcp eval <spec> --plan toolplan.yaml  # run scenarios vs naive + distilled, emit report
 ```
 
 Design principle: **every LLM output is an editable artifact, never a black box.**
@@ -129,7 +129,7 @@ sandbox targets (dedicated GitHub org, Stripe test mode).
 
 | # | Deliverable | Definition of done |
 |---|-------------|--------------------|
-| M0 | Scaffold + `inspect` | `mcp-distill inspect github.yaml` prints op count, clusters, naive tool count, est. schema tokens |
+| M0 | Scaffold + `inspect` | `prompt-to-mcp inspect github.yaml` prints op count, clusters, naive tool count, est. schema tokens |
 | M1 | `plan` | Produces valid, human-readable ToolPlan for GitHub spec; schema validated |
 | M2 | `build` | Emitted server runs, tools callable from Claude Code against real API |
 | M3 | `eval` | Baseline vs distilled report with all four metrics on ≥5 scenarios |

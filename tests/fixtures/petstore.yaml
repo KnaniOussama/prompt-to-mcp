@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Petstore
   version: "1.0.0"
-  description: A compact sample API for testing mcp-distill.
+  description: A compact sample API for testing prompt-to-mcp.
 servers:
   - url: https://petstore.example.com/v1
 tags:

@@ -16,8 +16,8 @@ from typing import Any
 
 import jinja2
 
-from mcp_distill.analyze import Operation, iter_operations
-from mcp_distill.toolplan import Auth, Endpoint, Tool, ToolPlan
+from prompt_to_mcp.analyze import Operation, iter_operations
+from prompt_to_mcp.toolplan import Auth, Endpoint, Tool, ToolPlan
 
 TYPE_MAP = {
     "string": "str",
@@ -266,7 +266,7 @@ def _tool_function_source(tool: Tool) -> str:
 
 
 def _template(name: str) -> jinja2.Template:
-    text = resources.files("mcp_distill").joinpath("templates", name).read_text(
+    text = resources.files("prompt_to_mcp").joinpath("templates", name).read_text(
         encoding="utf-8"
     )
     env = jinja2.Environment(
@@ -336,7 +336,7 @@ def emit_server(
         auth_name_repr=repr(auth.name or ""),
         auth_env_repr=repr(auth.env or ""),
     )
-    filters_src = resources.files("mcp_distill").joinpath(
+    filters_src = resources.files("prompt_to_mcp").joinpath(
         "templates", "filters.py.j2"
     ).read_text(encoding="utf-8")
     readme_src = _template("README.md.j2").render(

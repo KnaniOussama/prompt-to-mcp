@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mcp_distill.evalspec import (
+from prompt_to_mcp.evalspec import (
     Check,
     EvalSpecError,
     Success,

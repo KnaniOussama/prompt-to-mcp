@@ -1,12 +1,12 @@
-"""Part D/F: `mcp-distill build` end-to-end via CliRunner."""
+"""Part D/F: `prompt-to-mcp build` end-to-end via CliRunner."""
 
 from __future__ import annotations
 
 from typer.testing import CliRunner
 
-from mcp_distill.cli import app
-from mcp_distill.ingest import load_spec
-from mcp_distill.toolplan import Tool, ToolPlan, infer_auth, save_toolplan
+from prompt_to_mcp.cli import app
+from prompt_to_mcp.ingest import load_spec
+from prompt_to_mcp.toolplan import Tool, ToolPlan, infer_auth, save_toolplan
 
 runner = CliRunner()
 

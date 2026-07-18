@@ -1,5 +1,5 @@
-from mcp_distill.digest import build_digest
-from mcp_distill.ingest import load_spec
+from prompt_to_mcp.digest import build_digest
+from prompt_to_mcp.ingest import load_spec
 
 FIXTURE = "tests/fixtures/petstore.yaml"
 
