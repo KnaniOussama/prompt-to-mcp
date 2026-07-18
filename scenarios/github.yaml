@@ -1,0 +1,79 @@
+# mcp-distill eval scenarios — GitHub, READ-ONLY tier.
+#
+# Every scenario keys success on facts that DO NOT drift (repo names, owners,
+# primary languages, branch names). Volatile live numbers (star counts, issue
+# counts) are only ever checked with a permissive regex or an LLM judge, never
+# an exact value. Safe to run live against the public GitHub API unauthenticated.
+
+- id: repo-overview
+  prompt: >-
+    What is the primary programming language of the python/cpython repository,
+    and roughly how many open issues does it currently have?
+  max_steps: 8
+  success:
+    mode: all
+    checks:
+      - kind: contains
+        value: "Python"
+      - kind: regex
+        value: "[0-9][0-9,]*"
+      - kind: judge
+        rubric: >-
+          The answer states that the primary language of python/cpython is
+          Python and gives some open-issue count (any number is acceptable).
+
+- id: repo-metadata
+  prompt: >-
+    Who owns the octocat/Hello-World repository on GitHub, and what is its
+    description?
+  max_steps: 6
+  success:
+    mode: all
+    checks:
+      - kind: contains
+        value: "octocat"
+      - kind: judge
+        rubric: >-
+          The answer identifies octocat as the owner of the Hello-World
+          repository and conveys that the description says it is octocat's first
+          repository on GitHub (wording may vary).
+
+- id: search-repo
+  prompt: >-
+    Find the GitHub repository for the Flask Python web framework. What is its
+    full name in owner/repo form?
+  max_steps: 6
+  success:
+    mode: all
+    checks:
+      - kind: contains
+        value: "flask"
+      - kind: judge
+        rubric: >-
+          The answer gives the full name of the Flask framework repository as
+          pallets/flask (owner/repo form).
+
+- id: list-branches
+  prompt: >-
+    List the branch names of the octocat/Hello-World repository.
+  max_steps: 6
+  success:
+    mode: all
+    checks:
+      - kind: contains
+        value: "master"
+      - kind: judge
+        rubric: >-
+          The answer lists the branches of octocat/Hello-World and includes the
+          master branch.
+
+- id: repo-language
+  prompt: >-
+    What is the primary programming language of the torvalds/linux repository?
+  max_steps: 6
+  success:
+    mode: any
+    checks:
+      - kind: judge
+        rubric: >-
+          The answer states that the primary language of torvalds/linux is C.

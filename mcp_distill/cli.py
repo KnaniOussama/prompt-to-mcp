@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -9,6 +11,9 @@ from rich.table import Table
 from mcp_distill.analyze import SpecReport, analyze_spec
 from mcp_distill.curate import CurationError, plan_spec
 from mcp_distill.emit import EmitError, EmitResult, emit_server
+from mcp_distill.evalreport import context_cost_line, write_run
+from mcp_distill.evalrun import EvalConfig, HarnessError, run_eval
+from mcp_distill.evalspec import EvalSpecError, load_scenarios
 from mcp_distill.ingest import RefResolutionError, SpecLoadError, load_spec
 from mcp_distill.llm import (
     ENV_API_KEY,
@@ -368,6 +373,150 @@ def _render_build_summary(result: EmitResult) -> None:
     table.add_column("File")
     for f in result.files:
         table.add_row(f.name)
+    console.print(table)
+
+
+@app.command(name="eval")
+def eval_cmd(
+    spec: str = typer.Argument(
+        ..., help="Path to the OpenAPI spec (local file or http(s) URL) the servers target."
+    ),
+    server_dir: str = typer.Option(
+        ..., "--server-dir", help="Directory of the generated (distilled) server package."
+    ),
+    scenarios: str = typer.Option(
+        "scenarios/github.yaml", "--scenarios", help="Scenarios YAML file."
+    ),
+    output: str | None = typer.Option(
+        None, "-o", "--output", help="Run directory (default: eval_runs/<timestamp>)."
+    ),
+    trials: int = typer.Option(1, "--trials", help="Trials per (scenario × server)."),
+    only: str = typer.Option(
+        "both", "--only", help="Which server(s) to run: naive | distilled | both."
+    ),
+    naive_max_tools: int | None = typer.Option(
+        None,
+        "--naive-max-tools",
+        help=(
+            "OPT-IN concession: cap the naive baseline to N tools. Off by default. "
+            "When used it is clearly labeled in the report — NOT a fair unconstrained baseline."
+        ),
+    ),
+    provider: str | None = typer.Option(
+        None, "--provider", help="Provider preset: anthropic, glm, kimi, openrouter, ollama."
+    ),
+    model: str | None = typer.Option(None, "--model", help="Agent model id."),
+    base_url: str | None = typer.Option(
+        None, "--base-url", help="Custom API base URL (requires --api-protocol if no preset)."
+    ),
+    api_protocol: str | None = typer.Option(
+        None, "--api-protocol", help="Wire protocol for a custom base URL: anthropic|openai."
+    ),
+    max_output_tokens: int | None = typer.Option(
+        None, "--max-output-tokens", help="Max output tokens per agent turn (default 4096)."
+    ),
+) -> None:
+    """Run scenarios against the naive baseline and the distilled server, and emit a report.
+
+    Exit code is 0 even when scenarios fail — the report IS the product. A
+    non-zero exit means the harness itself could not run.
+    """
+    if only not in ("both", "naive", "distilled"):
+        console.print("[bold red]Error:[/bold red] --only must be naive, distilled, or both.")
+        raise typer.Exit(code=2)
+
+    try:
+        config_llm = resolve_config(
+            provider=provider, model=model, base_url=base_url, api_protocol=api_protocol
+        )
+        out_tokens = resolve_max_output_tokens(flag=max_output_tokens) if max_output_tokens else 4096
+    except LLMConfigError as exc:
+        console.print(f"[bold red]Config error:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    try:
+        scenario_list = load_scenarios(scenarios)
+    except EvalSpecError as exc:
+        console.print(f"[bold red]Bad scenarios file:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    try:
+        parsed = _load_spec_forgiving(spec)
+    except SpecLoadError as exc:
+        console.print(f"[bold red]Error:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    run_name = output or f"eval_runs/{time.strftime('%Y%m%d-%H%M%S')}"
+    client = build_client(config_llm)
+
+    where = (
+        f"[dim]model={config_llm.model}"
+        + (f" base_url={config_llm.base_url}" if config_llm.base_url else "")
+        + "[/dim]"
+    )
+    console.print(
+        f"Evaluating [cyan]{spec}[/cyan] · {len(scenario_list)} scenario(s) · "
+        f"only={only} · trials={trials} {where}"
+    )
+    if naive_max_tools:
+        console.print(
+            f"[yellow]Concession:[/yellow] naive baseline capped to {naive_max_tools} tools "
+            "(labeled in the report)."
+        )
+
+    eval_config = EvalConfig(
+        spec=parsed,
+        server_dir=server_dir,
+        scenarios=scenario_list,
+        trials=trials,
+        only=only,
+        naive_max_tools=naive_max_tools,
+        max_output_tokens=out_tokens,
+    )
+
+    total = len(scenario_list) * trials * (2 if only == "both" else 1)
+    try:
+        with console.status("Running eval…", spinner="dots") as status:
+            done = {"n": 0}
+
+            def _progress(msg: str) -> None:
+                done["n"] += 1
+                status.update(f"[{done['n']}/{total}] {msg}")
+
+            payload = run_eval(eval_config, client, run_name, on_progress=_progress)
+    except HarnessError as exc:
+        console.print(f"[bold red]Harness error:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    results_path, report_path = write_run(payload, run_name)
+
+    console.print(f"\n{context_cost_line(payload['servers'])}")
+    _render_eval_summary(payload)
+    console.print(f"\n[green]Wrote[/green] {report_path}")
+    console.print(f"[green]Wrote[/green] {results_path}")
+
+
+def _render_eval_summary(payload: dict) -> None:
+    table = Table(title="Eval summary (per server)")
+    table.add_column("Server")
+    table.add_column("Trials", justify="right")
+    table.add_column("Completed", justify="right")
+    table.add_column("Success", justify="right")
+    table.add_column("Total tokens", justify="right")
+    for label in ("naive", "distilled"):
+        rows = [r for r in payload["results"] if r["server"] == label]
+        if not rows:
+            continue
+        completed = [r for r in rows if r["outcome"] == "completed"]
+        n_success = sum(1 for r in completed if r["success"])
+        total_tokens = sum(r["input_tokens"] + r["output_tokens"] for r in rows)
+        table.add_row(
+            label,
+            str(len(rows)),
+            str(len(completed)),
+            f"{n_success}/{len(rows)}",
+            f"{total_tokens:,}",
+        )
     console.print(table)
 
 

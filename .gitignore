@@ -23,6 +23,10 @@ htmlcov/
 # Project-specific
 specs/
 
+# Eval run outputs (large, regenerated) — keep only a checked-in example.
+eval_runs/*
+!eval_runs/example/
+
 # Secrets / local config
 .env
 .env.*
