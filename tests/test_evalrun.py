@@ -8,9 +8,14 @@ import pytest
 from fastmcp import FastMCP
 
 from mcp_distill.evalrun import (
+    BackoffPolicy,
     BuiltServer,
     HarnessError,
+    ProviderError,
+    chat_with_backoff,
+    is_rate_limit_error,
     neutral_tools,
+    parse_retry_delay,
     run_trial,
 )
 from mcp_distill.evalspec import Check, Scenario, Success
@@ -215,6 +220,120 @@ def test_tool_error_is_recoverable(tmp_path):
 
 
 # --- tool cap ---------------------------------------------------------------
+
+
+# --- 429 backoff logic (fake clock — no real waiting) -----------------------
+
+
+class _StatusError(Exception):
+    """Mimics an SDK error that carries an HTTP status code."""
+
+    def __init__(self, message, status_code):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class RateLimitError(Exception):
+    """Name-based detection: any *RateLimit* exception class is a 429."""
+
+
+class _ScriptedChatLLM:
+    """chat() raises/returns a scripted sequence; records how it was called."""
+
+    model = "fake"
+
+    def __init__(self, sequence):
+        self._seq = list(sequence)
+        self.calls = 0
+
+    def chat(self, *, system, turns, tools, max_tokens=4096):
+        self.calls += 1
+        item = self._seq.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _fake_sleep():
+    slept = []
+    return slept, (lambda s: slept.append(s))
+
+
+def test_is_rate_limit_error_detection():
+    assert is_rate_limit_error(RuntimeError("Error code: 429 - quota exceeded"))
+    assert is_rate_limit_error(_StatusError("boom", 429))
+    assert is_rate_limit_error(RateLimitError("slow down"))
+    assert is_rate_limit_error(RuntimeError("RESOURCE_EXHAUSTED: check your plan"))
+    # NON-429 provider errors must NOT be treated as rate limits.
+    assert not is_rate_limit_error(RuntimeError("context length exceeded: 414000 tokens"))
+    assert not is_rate_limit_error(_StatusError("bad request", 400))
+
+
+def test_parse_retry_delay_shapes():
+    assert parse_retry_delay(RuntimeError("... 'retryDelay': '31s' ...")) == 31.0
+    assert parse_retry_delay(RuntimeError("retry_delay { seconds: 12 }")) == 12.0
+    assert parse_retry_delay(RuntimeError("please try again in 7s")) == 7.0
+    assert parse_retry_delay(RuntimeError("no delay mentioned here")) is None
+
+
+def test_backoff_retries_then_succeeds():
+    llm = _ScriptedChatLLM(
+        [
+            RuntimeError("Error code: 429"),
+            RuntimeError("Error code: 429"),
+            _final("done"),
+        ]
+    )
+    slept, sleep = _fake_sleep()
+    resp = chat_with_backoff(
+        llm, system="s", turns=[], tools=[], max_tokens=64,
+        policy=BackoffPolicy(delays=(15.0, 30.0, 60.0)), sleep=sleep,
+    )
+    assert resp.text == "done"
+    assert llm.calls == 3
+    # Two backoff waits, following the exponential schedule.
+    assert slept == [15.0, 30.0]
+
+
+def test_backoff_uses_suggested_delay_capped():
+    llm = _ScriptedChatLLM(
+        [
+            RuntimeError("429: 'retryDelay': '9s'"),
+            RuntimeError("429: 'retryDelay': '9999s'"),  # capped
+            _final("ok"),
+        ]
+    )
+    slept, sleep = _fake_sleep()
+    chat_with_backoff(
+        llm, system="s", turns=[], tools=[], max_tokens=64,
+        policy=BackoffPolicy(cap=120.0), sleep=sleep,
+    )
+    assert slept == [9.0, 120.0]
+
+
+def test_backoff_gives_up_after_max_attempts():
+    llm = _ScriptedChatLLM([RuntimeError("Error code: 429")] * 5)
+    slept, sleep = _fake_sleep()
+    with pytest.raises(ProviderError) as ei:
+        chat_with_backoff(
+            llm, system="s", turns=[], tools=[], max_tokens=64,
+            policy=BackoffPolicy(max_attempts=4, delays=(15.0, 30.0, 60.0)), sleep=sleep,
+        )
+    assert "gave up after 4 attempts" in str(ei.value)
+    assert llm.calls == 4  # 1 initial + 3 retries
+    assert slept == [15.0, 30.0, 60.0]
+
+
+def test_non_429_error_is_immediate_no_retry():
+    llm = _ScriptedChatLLM([RuntimeError("context length exceeded: 414000 tokens")])
+    slept, sleep = _fake_sleep()
+    with pytest.raises(ProviderError) as ei:
+        chat_with_backoff(
+            llm, system="s", turns=[], tools=[], max_tokens=64, sleep=sleep,
+        )
+    assert "context length exceeded" in str(ei.value)
+    assert llm.calls == 1  # no retry
+    assert slept == []  # never waited
 
 
 def test_neutral_tools_shape():

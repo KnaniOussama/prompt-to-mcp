@@ -415,6 +415,15 @@ def eval_cmd(
     max_output_tokens: int | None = typer.Option(
         None, "--max-output-tokens", help="Max output tokens per agent turn (default 4096)."
     ),
+    pace: float = typer.Option(
+        0.0,
+        "--pace",
+        help=(
+            "Courtesy delay (seconds) inserted between chat calls to survive "
+            "free-tier rate limits. Default 0. 429/quota errors are always "
+            "retried with backoff regardless of this setting."
+        ),
+    ),
 ) -> None:
     """Run scenarios against the naive baseline and the distilled server, and emit a report.
 
@@ -472,6 +481,7 @@ def eval_cmd(
         only=only,
         naive_max_tools=naive_max_tools,
         max_output_tokens=out_tokens,
+        pace=pace,
     )
 
     total = len(scenario_list) * trials * (2 if only == "both" else 1)

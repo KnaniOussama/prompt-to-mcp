@@ -31,6 +31,7 @@ import importlib
 import json
 import math
 import os
+import re
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -41,7 +42,7 @@ import httpx
 from fastmcp import Client, FastMCP
 
 from mcp_distill.evalspec import Scenario, evaluate_success, make_llm_judge
-from mcp_distill.llm import ChatTurn
+from mcp_distill.llm import ChatResponse, ChatTurn
 
 # Fixed, neutral system prompt — identical for both servers so the tool surface
 # is the ONLY variable in the experiment.
@@ -61,6 +62,119 @@ class ProviderError(RuntimeError):
 
 class HarnessError(RuntimeError):
     """An unexpected failure inside a trial (tool exec, judge, orchestration)."""
+
+
+# --- 429 / rate-limit resilience --------------------------------------------
+#
+# Free tiers (e.g. Gemini's) rate-limit aggressively: a burst of chat calls
+# earns an HTTP 429 ("RESOURCE_EXHAUSTED" / quota). That is transient — the
+# right response is to back off and retry, NOT to record a permanent
+# ``provider_error``. A *non*-429 provider error (context too large, a 400) is
+# permanent and must fail immediately: retrying a 414k-token request just burns
+# time and quota. So we discriminate on the error, and only retry 429s.
+
+
+@dataclass(frozen=True)
+class BackoffPolicy:
+    """Retry schedule for transient (429/quota) provider errors.
+
+    ``max_attempts`` counts the FIRST try plus retries (4 = up to 3 backoff
+    waits). ``delays`` is the exponential fallback used when the provider does
+    not suggest its own retry delay; ``cap`` bounds any single wait (including a
+    provider-suggested one) so a bogus "retry in 3600s" cannot stall a run.
+    """
+
+    max_attempts: int = 4
+    delays: tuple[float, ...] = (15.0, 30.0, 60.0)
+    cap: float = 120.0
+
+
+def is_rate_limit_error(exc: BaseException) -> bool:
+    """True if a provider exception looks like a 429 / quota / rate-limit.
+
+    Checks SDK-exposed status codes first (openai/anthropic errors carry a
+    ``status_code``), then falls back to string sniffing so gateway-wrapped
+    errors (Gemini's OpenAI-compat surface) are still caught.
+    """
+    for attr in ("status_code", "code", "http_status"):
+        val = getattr(exc, attr, None)
+        if val in (429, "429"):
+            return True
+    if "ratelimit" in type(exc).__name__.lower():
+        return True
+    msg = str(exc).lower()
+    if "429" in msg:
+        return True
+    return any(
+        token in msg
+        for token in ("rate limit", "rate-limit", "quota", "resource_exhausted", "resource exhausted")
+    )
+
+
+def parse_retry_delay(exc: BaseException) -> float | None:
+    """Extract a provider-suggested retry delay (seconds), if the error names one.
+
+    Handles the shapes seen in the wild: Gemini's ``'retryDelay': '31s'`` and
+    ``retry_delay { seconds: 31 }``, plus generic "try again in Ns" / "retry
+    after N" phrasings. Returns None when nothing parseable is present.
+    """
+    msg = str(exc)
+    patterns = (
+        r"retry_?delay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)\s*s",
+        r"retry_?delay\s*\{\s*seconds:\s*(\d+)",
+        r"try again in\s+(\d+(?:\.\d+)?)\s*s",
+        r"retry after\s+(\d+(?:\.\d+)?)",
+    )
+    for pat in patterns:
+        m = re.search(pat, msg, re.IGNORECASE)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:  # pragma: no cover - regex guarantees a number
+                continue
+    return None
+
+
+def _backoff_delay(attempt: int, exc: BaseException, policy: BackoffPolicy) -> float:
+    """Seconds to wait before retry ``attempt`` (1-based over the failed tries)."""
+    suggested = parse_retry_delay(exc)
+    if suggested is not None:
+        return min(suggested, policy.cap)
+    idx = min(attempt - 1, len(policy.delays) - 1)
+    return min(policy.delays[idx], policy.cap)
+
+
+def chat_with_backoff(
+    llm: Any,
+    *,
+    system: str,
+    turns: list[ChatTurn],
+    tools: list[dict[str, Any]],
+    max_tokens: int,
+    policy: BackoffPolicy | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> ChatResponse:
+    """Call ``llm.chat`` with retry-on-429 backoff.
+
+    Transient 429/quota errors are retried per ``policy`` (with a fake ``sleep``
+    this is fully unit-testable). Any non-429 provider error is raised as a
+    permanent ``ProviderError`` on the first occurrence — no retry.
+    """
+    policy = policy or BackoffPolicy()
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            return llm.chat(system=system, turns=turns, tools=tools, max_tokens=max_tokens)
+        except Exception as exc:  # noqa: BLE001 - classify then re-raise as ProviderError
+            if not is_rate_limit_error(exc):
+                raise ProviderError(f"{type(exc).__name__}: {exc}") from exc
+            if attempt >= policy.max_attempts:
+                raise ProviderError(
+                    f"{type(exc).__name__}: {exc} "
+                    f"(gave up after {attempt} attempts with 429 backoff)"
+                ) from exc
+            sleep(_backoff_delay(attempt, exc, policy))
 
 
 # --- token estimator (chars/4, same convention as analyze.py) ---------------
@@ -279,9 +393,16 @@ async def _agent_loop(
     *,
     max_output_tokens: int,
     tool_cap: int | None,
+    pace: float = 0.0,
+    backoff: BackoffPolicy | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     """Drive one scenario to a final answer (or max_steps). Raises ProviderError
-    if a chat call is rejected, HarnessError if a tool execution blows up."""
+    if a chat call is rejected, HarnessError if a tool execution blows up.
+
+    ``pace`` inserts a courtesy delay BETWEEN chat calls (never before the first)
+    so free-tier providers survive a full run; 429s are retried via ``backoff``.
+    """
     async with Client(built.mcp) as client:
         tools = await client.list_tools()
         tools_neutral = neutral_tools(tools)
@@ -296,15 +417,17 @@ async def _agent_loop(
 
         for step in range(scenario.max_steps):
             steps += 1
-            try:
-                resp = llm.chat(
-                    system=AGENT_SYSTEM,
-                    turns=turns,
-                    tools=tools_neutral,
-                    max_tokens=max_output_tokens,
-                )
-            except Exception as exc:  # noqa: BLE001 - provider rejected the request
-                raise ProviderError(f"{type(exc).__name__}: {exc}") from exc
+            if pace > 0 and step > 0:
+                sleep(pace)
+            resp = chat_with_backoff(
+                llm,
+                system=AGENT_SYSTEM,
+                turns=turns,
+                tools=tools_neutral,
+                max_tokens=max_output_tokens,
+                policy=backoff,
+                sleep=sleep,
+            )
 
             in_tok += resp.input_tokens
             out_tok += resp.output_tokens
@@ -363,6 +486,8 @@ def run_trial(
     tool_cap: int | None,
     transcript_dir: Path | None,
     judge: Any | None = None,
+    pace: float = 0.0,
+    backoff: BackoffPolicy | None = None,
 ) -> TrialResult:
     """Run ONE (server, scenario, trial) and return its metrics. Never raises."""
     judge = judge if judge is not None else make_llm_judge(llm)
@@ -375,6 +500,8 @@ def run_trial(
                 scenario,
                 max_output_tokens=max_output_tokens,
                 tool_cap=tool_cap,
+                pace=pace,
+                backoff=backoff,
             )
         )
     except ProviderError as exc:
@@ -459,6 +586,7 @@ class EvalConfig:
     only: str = "both"  # both | naive | distilled
     naive_max_tools: int | None = None
     max_output_tokens: int = 4096
+    pace: float = 0.0  # courtesy delay (s) between chat calls — free-tier survival
 
 
 def run_eval(
@@ -523,11 +651,17 @@ def run_eval(
             }
 
         order = [lbl for lbl in ("naive", "distilled") if lbl in built]
+        first_trial = True
         for scenario in config.scenarios:
             for label in order:
                 bs = built[label]
                 cap = config.naive_max_tools if label == "naive" else None
                 for trial in range(config.trials):
+                    # Space consecutive trials too, so a run of short (1-call)
+                    # trials doesn't burst past a free tier's per-minute limit.
+                    if config.pace > 0 and not first_trial:
+                        time.sleep(config.pace)
+                    first_trial = False
                     progress(f"{scenario.id} · {label} · trial {trial + 1}/{config.trials}")
                     tr = run_trial(
                         bs,
@@ -538,6 +672,7 @@ def run_eval(
                         tool_cap=cap,
                         transcript_dir=transcript_dir,
                         judge=judge,
+                        pace=config.pace,
                     )
                     results.append(tr.to_dict())
 
@@ -554,6 +689,7 @@ def run_eval(
         "trials": config.trials,
         "only": config.only,
         "naive_max_tools": config.naive_max_tools,
+        "pace": config.pace,
         "servers": servers_meta,
         "results": results,
     }
