@@ -177,6 +177,65 @@ def chat_with_backoff(
             sleep(_backoff_delay(attempt, exc, policy))
 
 
+def complete_with_backoff(
+    llm: Any,
+    *,
+    system: str,
+    user: str,
+    max_tokens: int = 8192,
+    policy: BackoffPolicy | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
+    """Like ``chat_with_backoff`` but for the single-shot ``complete`` call the
+    LLM-as-judge uses. Without this, a free-tier 429 on the JUDGE call turns an
+    otherwise-completed trial into a spurious ``harness_error``."""
+    policy = policy or BackoffPolicy()
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            return llm.complete(system=system, user=user, max_tokens=max_tokens)
+        except Exception as exc:  # noqa: BLE001
+            if not is_rate_limit_error(exc):
+                raise ProviderError(f"{type(exc).__name__}: {exc}") from exc
+            if attempt >= policy.max_attempts:
+                raise ProviderError(
+                    f"{type(exc).__name__}: {exc} "
+                    f"(gave up after {attempt} attempts with 429 backoff)"
+                ) from exc
+            sleep(_backoff_delay(attempt, exc, policy))
+
+
+class _BackoffJudgeClient:
+    """Wraps an LLM client so the judge's ``complete`` gets 429 backoff too.
+
+    ``make_llm_judge`` only depends on ``.complete``; this adapter adds retry
+    resilience without coupling ``evalspec`` to the backoff machinery here.
+    """
+
+    def __init__(
+        self,
+        inner: Any,
+        *,
+        policy: BackoffPolicy | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._inner = inner
+        self._policy = policy
+        self._sleep = sleep
+        self.model = getattr(inner, "model", None)
+
+    def complete(self, *, system: str, user: str, max_tokens: int = 8192) -> str:
+        return complete_with_backoff(
+            self._inner,
+            system=system,
+            user=user,
+            max_tokens=max_tokens,
+            policy=self._policy,
+            sleep=self._sleep,
+        )
+
+
 # --- token estimator (chars/4, same convention as analyze.py) ---------------
 
 
@@ -490,7 +549,7 @@ def run_trial(
     backoff: BackoffPolicy | None = None,
 ) -> TrialResult:
     """Run ONE (server, scenario, trial) and return its metrics. Never raises."""
-    judge = judge if judge is not None else make_llm_judge(llm)
+    judge = judge if judge is not None else make_llm_judge(_BackoffJudgeClient(llm, policy=backoff))
     t0 = time.perf_counter()
     try:
         data = asyncio.run(
@@ -535,6 +594,9 @@ def run_trial(
         transcript_path = fname
 
     # Success evaluation — a judge/check exception is a harness_error, not a crash.
+    # Space the (provider-backed) judge call from the last agent turn on paced runs.
+    if pace > 0 and any(c.kind == "judge" for c in scenario.success.checks):
+        time.sleep(pace)
     try:
         passed, check_results = evaluate_success(
             scenario.success, scenario.prompt, final_answer, judge
@@ -587,6 +649,7 @@ class EvalConfig:
     naive_max_tools: int | None = None
     max_output_tokens: int = 4096
     pace: float = 0.0  # courtesy delay (s) between chat calls — free-tier survival
+    backoff: BackoffPolicy | None = None  # None → default 429 retry schedule
 
 
 def run_eval(
@@ -608,7 +671,9 @@ def run_eval(
     restore: Callable[[], None] | None = None
     servers_meta: dict[str, Any] = {}
     results: list[dict[str, Any]] = []
-    judge = make_llm_judge(llm)
+    # Judge calls hit the provider too — give them the same 429 backoff so a
+    # free-tier rate-limit on judging doesn't spuriously fail a completed trial.
+    judge = make_llm_judge(_BackoffJudgeClient(llm, policy=config.backoff))
 
     try:
         auth = AuthInfo()
@@ -673,6 +738,7 @@ def run_eval(
                         transcript_dir=transcript_dir,
                         judge=judge,
                         pace=config.pace,
+                        backoff=config.backoff,
                     )
                     results.append(tr.to_dict())
 

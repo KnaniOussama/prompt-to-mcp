@@ -324,6 +324,39 @@ def test_backoff_gives_up_after_max_attempts():
     assert slept == [15.0, 30.0, 60.0]
 
 
+class _ScriptedCompleteLLM:
+    """complete() raises/returns a scripted sequence."""
+
+    model = "fake"
+
+    def __init__(self, sequence):
+        self._seq = list(sequence)
+        self.calls = 0
+
+    def complete(self, *, system, user, max_tokens=8192):
+        self.calls += 1
+        item = self._seq.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def test_complete_backoff_retries_then_succeeds():
+    from mcp_distill.evalrun import complete_with_backoff
+
+    llm = _ScriptedCompleteLLM(
+        [RuntimeError("Error code: 429"), '{"pass": true, "reason": "ok"}']
+    )
+    slept, sleep = _fake_sleep()
+    out = complete_with_backoff(
+        llm, system="s", user="u", max_tokens=64,
+        policy=BackoffPolicy(delays=(15.0,)), sleep=sleep,
+    )
+    assert out.startswith("{")
+    assert llm.calls == 2
+    assert slept == [15.0]
+
+
 def test_non_429_error_is_immediate_no_retry():
     llm = _ScriptedChatLLM([RuntimeError("context length exceeded: 414000 tokens")])
     slept, sleep = _fake_sleep()
