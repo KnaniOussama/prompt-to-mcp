@@ -1,6 +1,6 @@
 [project]
 name = "prompt-to-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Describe the MCP server you want, point at an OpenAPI spec, and get a small curated FastMCP server (a few workflow-level tools, not hundreds of endpoint clones) plus a built-in eval harness that measures it."
 readme = "README.md"
 requires-python = ">=3.12"
