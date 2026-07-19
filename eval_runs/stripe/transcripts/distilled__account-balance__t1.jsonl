@@ -1,0 +1,2 @@
+{"step": 0, "tool": "balance_overview", "args": "{}", "result": "{\n  \"balance\": {\n    \"available\": [\n      {\n        \"amount\": 0,\n        \"currency\": \"usd\",\n        \"source_types\": {\n          \"card\": 0\n        }\n      }\n    ],\n    \"pending\": [\n      {\n        \"amount\": 0,\n        \"currency\": \"usd\",\n        \"source_types\": {\n          \"card\": 0\n        }\n      }\n    ]\n  },\n  \"history\": {}\n}"}
+{"step": 1, "final_answer": "The current available balance on this Stripe account is 0 USD."}

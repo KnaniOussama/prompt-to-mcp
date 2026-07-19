@@ -1,0 +1,88 @@
+# prompt-to-mcp eval scenarios — Stripe, TEST MODE.
+#
+# Run only against a Stripe test-mode key (sk_test_...). The one write scenario
+# creates a customer; in test mode no real money moves and the object is inert.
+#
+# A fresh test account may be empty, so every read scenario tolerates an empty
+# collection: success passes whether the account has data (Stripe ids like
+# cus_/prod_/in_) OR the agent correctly reports the collection is empty. Only
+# the write scenario asserts a concrete id (cus_) since it created the object.
+
+- id: account-balance
+  prompt: >-
+    What is the current available balance on this Stripe account? Report the
+    amount and its currency.
+  max_steps: 6
+  success:
+    mode: all
+    checks:
+      - kind: regex
+        value: "[0-9]"
+      - kind: judge
+        rubric: >-
+          The answer reports the account's available balance as a numeric
+          amount together with a currency code (for example usd). An available
+          balance of zero is an acceptable amount.
+
+- id: list-products
+  prompt: >-
+    List the products in this Stripe account. If there are none, say so
+    explicitly.
+  max_steps: 6
+  success:
+    mode: any
+    checks:
+      - kind: regex
+        value: "prod_[A-Za-z0-9]+"
+      - kind: judge
+        rubric: >-
+          The answer either lists one or more Stripe products (their ids look
+          like prod_XXXX), or clearly states that the account has no products.
+          Either outcome is correct.
+
+- id: list-customers
+  prompt: >-
+    List the most recent customers in this Stripe account. If there are none,
+    say so explicitly.
+  max_steps: 6
+  success:
+    mode: any
+    checks:
+      - kind: regex
+        value: "cus_[A-Za-z0-9]+"
+      - kind: judge
+        rubric: >-
+          The answer either lists one or more customers (Stripe customer ids
+          look like cus_XXXX), or clearly states that the account has no
+          customers. Either outcome is correct.
+
+- id: list-invoices
+  prompt: >-
+    List any invoices in this Stripe account. If the account has no invoices,
+    report that explicitly.
+  max_steps: 6
+  success:
+    mode: any
+    checks:
+      - kind: regex
+        value: "in_[A-Za-z0-9]+"
+      - kind: judge
+        rubric: >-
+          The answer either lists one or more invoices (Stripe invoice ids look
+          like in_XXXX), or clearly states that the account has no invoices.
+          Either outcome is correct.
+
+- id: create-customer
+  prompt: >-
+    Create a new customer in Stripe with the email address
+    prompt-to-mcp-eval@example.com, then report the new customer's id.
+  max_steps: 6
+  success:
+    mode: all
+    checks:
+      - kind: regex
+        value: "cus_[A-Za-z0-9]+"
+      - kind: judge
+        rubric: >-
+          The answer confirms that a new customer was created and includes the
+          new customer's id, which has the form cus_XXXX.

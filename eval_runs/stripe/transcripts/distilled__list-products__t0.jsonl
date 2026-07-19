@@ -1,0 +1,2 @@
+{"step": 0, "tool": "product_management", "args": "{\"action\": \"list\"}", "result": "{}"}
+{"step": 1, "final_answer": "There are no products listed in this Stripe account."}

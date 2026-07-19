@@ -1,0 +1,2 @@
+{"step": 0, "tool": "invoice_workflow", "args": "{\"action\": \"list\"}", "result": "{}"}
+{"step": 1, "final_answer": "It appears that there are no invoices in this Stripe account."}

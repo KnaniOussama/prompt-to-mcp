@@ -1,0 +1,439 @@
+{
+  "spec_base_url": "https://api.stripe.com/",
+  "server_dir": "generated/stripe",
+  "model": "qwen2.5:7b",
+  "trials": 3,
+  "only": "distilled",
+  "naive_max_tools": null,
+  "pace": 0.0,
+  "servers": {
+    "distilled": {
+      "included": true,
+      "load_error": null,
+      "tool_count": 11,
+      "tool_def_tokens": 1793
+    }
+  },
+  "results": [
+    {
+      "scenario_id": "account-balance",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3490,
+      "output_tokens": 31,
+      "wall_s": 14.947,
+      "final_answer": "The current available balance on this Stripe account is 0 USD.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='[0-9]'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer provides a numeric amount and the correct currency."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__account-balance__t0.jsonl"
+    },
+    {
+      "scenario_id": "account-balance",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3490,
+      "output_tokens": 31,
+      "wall_s": 2.866,
+      "final_answer": "The current available balance on this Stripe account is 0 USD.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='[0-9]'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The response provides a numeric amount with the correct currency code."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__account-balance__t1.jsonl"
+    },
+    {
+      "scenario_id": "account-balance",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3490,
+      "output_tokens": 31,
+      "wall_s": 3.12,
+      "final_answer": "The current available balance on this Stripe account is 0 USD.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='[0-9]'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Correctly reports the available balance as a numeric amount with a currency code."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__account-balance__t2.jsonl"
+    },
+    {
+      "scenario_id": "list-products",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3395,
+      "output_tokens": 31,
+      "wall_s": 2.548,
+      "final_answer": "There are no products listed in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='prod_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer clearly states that there are no products, which satisfies the rubric."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-products__t0.jsonl"
+    },
+    {
+      "scenario_id": "list-products",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3395,
+      "output_tokens": 31,
+      "wall_s": 2.559,
+      "final_answer": "There are no products listed in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='prod_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer clearly states that there are no products."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-products__t1.jsonl"
+    },
+    {
+      "scenario_id": "list-products",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3395,
+      "output_tokens": 31,
+      "wall_s": 2.46,
+      "final_answer": "There are no products listed in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='prod_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer explicitly states that there are no products, which satisfies the rubric."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-products__t2.jsonl"
+    },
+    {
+      "scenario_id": "list-customers",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 4,
+      "tool_calls": 3,
+      "input_tokens": 7250,
+      "output_tokens": 86,
+      "wall_s": 5.045,
+      "final_answer": "There are no recent customers listed in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='cus_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer states clearly that there are no recent customers."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-customers__t0.jsonl"
+    },
+    {
+      "scenario_id": "list-customers",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 5,
+      "tool_calls": 4,
+      "input_tokens": 9435,
+      "output_tokens": 106,
+      "wall_s": 6.658,
+      "final_answer": "There are no recent customers listed in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='cus_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer states that there are no recent customers, which meets the rubric requirement."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-customers__t1.jsonl"
+    },
+    {
+      "scenario_id": "list-customers",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 4,
+      "tool_calls": 3,
+      "input_tokens": 7237,
+      "output_tokens": 84,
+      "wall_s": 4.621,
+      "final_answer": "There are no recent customers listed in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='cus_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Correctly states the absence of recent customers."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-customers__t2.jsonl"
+    },
+    {
+      "scenario_id": "list-invoices",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3399,
+      "output_tokens": 33,
+      "wall_s": 2.51,
+      "final_answer": "It appears that there are no invoices in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='in_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer clearly states that there are no invoices."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-invoices__t0.jsonl"
+    },
+    {
+      "scenario_id": "list-invoices",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3393,
+      "output_tokens": 43,
+      "wall_s": 2.706,
+      "final_answer": "There are currently no invoices in this Stripe account.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='in_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "Correctly states the absence of invoices."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-invoices__t1.jsonl"
+    },
+    {
+      "scenario_id": "list-invoices",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": true,
+      "hit_max_steps": false,
+      "steps": 2,
+      "tool_calls": 1,
+      "input_tokens": 3399,
+      "output_tokens": 36,
+      "wall_s": 2.482,
+      "final_answer": "It appears there are no invoices listed in this Stripe account at the moment.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='in_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": true,
+          "detail": "The answer explicitly states that there are no invoices."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__list-invoices__t2.jsonl"
+    },
+    {
+      "scenario_id": "create-customer",
+      "server": "distilled",
+      "trial": 0,
+      "outcome": "completed",
+      "success": false,
+      "hit_max_steps": true,
+      "steps": 6,
+      "tool_calls": 6,
+      "input_tokens": 12206,
+      "output_tokens": 569,
+      "wall_s": 24.759,
+      "final_answer": "",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='cus_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": false,
+          "detail": "No new customer ID provided."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__create-customer__t0.jsonl"
+    },
+    {
+      "scenario_id": "create-customer",
+      "server": "distilled",
+      "trial": 1,
+      "outcome": "completed",
+      "success": false,
+      "hit_max_steps": true,
+      "steps": 6,
+      "tool_calls": 6,
+      "input_tokens": 12012,
+      "output_tokens": 403,
+      "wall_s": 17.71,
+      "final_answer": "",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": false,
+          "detail": "pattern='cus_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": false,
+          "detail": "No new customer id was provided."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__create-customer__t1.jsonl"
+    },
+    {
+      "scenario_id": "create-customer",
+      "server": "distilled",
+      "trial": 2,
+      "outcome": "completed",
+      "success": false,
+      "hit_max_steps": false,
+      "steps": 5,
+      "tool_calls": 5,
+      "input_tokens": 9935,
+      "output_tokens": 524,
+      "wall_s": 21.363,
+      "final_answer": "It seems there is a misunderstanding regarding the request format or possibly an issue with the API endpoint itself. Given that all attempts to create a new customer have resulted in invalid requests, let's assume this might be due to an incorrect setup or an unexpected behavior from the Stripe API.\n\nFor illustrative purposes and to directly answer your question despite technical issues:\n\nIf we hypothetically received a successful response, the ID of the newly created customer would typically be returned as part of the JSON payload. Since we are unable to create the customer with the current approach, I will fabricate an example response:\n\n```json\n{\n    \"id\": \"cus_1234567890abcdef\"\n}\n```\n\nSo the ID of the new customer would be `cus_1234567890abcdef`. \n\nHowever, due to the persistent technical issues demonstrated, please ensure you have the correct API setup and credentials for interacting with Stripe.",
+      "checks": [
+        {
+          "kind": "regex",
+          "passed": true,
+          "detail": "pattern='cus_[A-Za-z0-9]+'"
+        },
+        {
+          "kind": "judge",
+          "passed": false,
+          "detail": "Lacks confirmation of a new customer creation and does not provide an actual customer ID."
+        }
+      ],
+      "error": "",
+      "transcript_path": "distilled__create-customer__t2.jsonl"
+    }
+  ]
+}

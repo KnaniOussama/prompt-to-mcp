@@ -1,0 +1,4 @@
+{"step": 0, "tool": "manage_customer", "args": "{\"action\": \"list\", \"sort_by\": \"-created\"}", "result": "1 validation error for call[manage_customer]\nsort_by\n  Unexpected keyword argument [type=unexpected_keyword_argument, input_value='-created', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/unexpected_keyword_argument"}
+{"step": 1, "tool": "manage_customer", "args": "{\"action\": \"list\", \"sort_by\": \"-created_at\"}", "result": "1 validation error for call[manage_customer]\nsort_by\n  Unexpected keyword argument [type=unexpected_keyword_argument, input_value='-created_at', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/unexpected_keyword_argument"}
+{"step": 2, "tool": "manage_customer", "args": "{\"action\": \"list\"}", "result": "{}"}
+{"step": 3, "final_answer": "There are no recent customers listed in this Stripe account."}
