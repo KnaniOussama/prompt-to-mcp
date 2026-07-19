@@ -1,4 +1,5 @@
 # prompt-to-mcp
+<img width="1281" height="644" alt="image" src="https://github.com/user-attachments/assets/8912b286-7d96-4b47-a9cc-8aa9be422a10" />
 
 [![tests](https://github.com/KnaniOussama/prompt-to-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/KnaniOussama/prompt-to-mcp/actions/workflows/test.yml)
 [![PyPI](https://img.shields.io/pypi/v/prompt-to-mcp)](https://pypi.org/project/prompt-to-mcp/)
