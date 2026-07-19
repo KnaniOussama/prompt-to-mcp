@@ -28,6 +28,7 @@ specs/
 eval_runs/*
 !eval_runs/example/
 !eval_runs/headline/
+!eval_runs/stripe/
 
 # Secrets / local config
 .env
@@ -35,7 +36,11 @@ eval_runs/*
 !.env.example
 
 # Raw LLM failure dumps (written to CWD by `plan` after exhausting retries)
+prompt-to-mcp-*-last-response-*.txt
 mcp-distill-*-last-response-*.txt
+
+# Local Claude Code worktrees / settings
+.claude/
 
 # Editors / OS
 .vscode/
