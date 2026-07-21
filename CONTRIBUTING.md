@@ -1,4 +1,4 @@
-# Contributing
+# Contributing 
 
 Thanks for your interest in prompt-to-mcp. Small, focused pull requests are the easiest
 to review and merge.
